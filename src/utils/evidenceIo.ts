@@ -34,3 +34,8 @@ export async function updateEvidenceBlockComment(
 export async function deleteEvidenceBlock(id: string): Promise<void> {
   await invoke<void>('db_delete_evidence_block', { id });
 }
+
+export async function getLinkedAnnotationIds(documentId: string): Promise<string[]> {
+  const ids = await invoke<string[]>('db_get_linked_annotation_ids', { documentId });
+  return ids ?? [];
+}

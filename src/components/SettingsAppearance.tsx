@@ -1,10 +1,8 @@
 import React from 'react';
 import {
   AppearancePreferences,
-  ThemeMode,
   PageDimmingLevel,
   AppTextScale,
-  ReducedMotionMode,
 } from '../utils/appearanceUtils';
 
 interface SettingsAppearanceProps {
@@ -21,17 +19,11 @@ export const SettingsAppearance: React.FC<SettingsAppearanceProps> = ({
 }) => {
   return (
     <div className="settings-appearance-view">
-      <span className="eyebrow">FR-8.5 · FR-8.6 · §17.4</span>
-      <h1>Appearance & Reading Comfort</h1>
-      <p>
-        Customize application theme, page dimming, text size, and motion preferences for comfortable, distraction-free reading.
-      </p>
-
-      <div className="destination-rule" />
+      <h1>Appearance</h1>
 
       {/* 1. Application Theme */}
       <section className="setting-group">
-        <h3>Application Theme (FR-8.6)</h3>
+        <h3>Application Theme</h3>
         <p className="dimmed">
           Controls application chrome (toolbar, sidebars, settings, and dialogs).
           <strong> PDF document page content is never inverted by default</strong> to preserve figures, illustrations, and color-coded materials.
@@ -87,7 +79,7 @@ export const SettingsAppearance: React.FC<SettingsAppearanceProps> = ({
 
       {/* 2. Page Dimming Level */}
       <section className="setting-group">
-        <h3>Document Page Dimming (FR-8.6)</h3>
+        <h3>Document Page Dimming</h3>
         <p className="dimmed">
           Overlays a transparent darkening filter over the reading canvas to reduce glare while preserving exact document colors and figures.
         </p>
@@ -129,7 +121,7 @@ export const SettingsAppearance: React.FC<SettingsAppearanceProps> = ({
 
       {/* 4. Reduced Motion Support */}
       <section className="setting-group">
-        <h3>Reduced Motion (§17.4)</h3>
+        <h3>Reduced motion</h3>
         <p className="dimmed">
           Respects OS <code>prefers-reduced-motion</code> or allows manually disabling UI animations and transitions.
         </p>
@@ -179,26 +171,6 @@ export const SettingsAppearance: React.FC<SettingsAppearanceProps> = ({
               <small>Allow subtle UI animations for pane resizing and modal opening.</small>
             </div>
           </label>
-        </div>
-      </section>
-
-      {/* 5. Calm Chrome Mode */}
-      <section className="setting-group">
-        <h3>Calm Chrome (FR-8.5)</h3>
-        <div className="setting-state">
-          <div>
-            <b>Reader Controls on Intent · {preferences.calmChrome ? 'Enabled' : 'Disabled'}</b>
-            <p>
-              When enabled, reader controls appear only on deliberate intent (keyboard shortcuts, explicit toolbar edge interaction, or pane toggles) rather than appearing whenever the pointer crosses the reading canvas.
-            </p>
-          </div>
-          <button
-            type="button"
-            className={`wide-action ${preferences.calmChrome ? 'primary' : ''}`}
-            onClick={() => onUpdatePreference('calmChrome', !preferences.calmChrome)}
-          >
-            {preferences.calmChrome ? 'Disable Calm Chrome' : 'Enable Calm Chrome'}
-          </button>
         </div>
       </section>
     </div>

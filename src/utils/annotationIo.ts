@@ -81,6 +81,22 @@ export async function createAreaCapture(
   await invoke('db_create_area_capture', { annotation, asset, bytes: payload });
 }
 
+/** Encodes raw image bytes into a CSP-safe `data:` URL (no `blob:` needed). */
+export function bytesToDataUrl(bytes: Uint8Array, mimeType = 'image/png'): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return `data:${mimeType};base64,${btoa(binary)}`;
+}
+
+/** Resolves an asset row to a CSP-safe `data:` URL (raw bytes → data:image/png;base64,...). */
+export async function readAnnotationAssetDataUrl(assetId: string): Promise<string> {
+  const bytes = await invoke<number[]>('db_read_annotation_asset_file', { assetId });
+  return bytesToDataUrl(new Uint8Array(bytes), 'image/png');
+}
+
 /** Resolves an asset row to a blob (raw bytes → Blob). */
 export async function readAnnotationAssetBlob(assetId: string): Promise<Blob> {
   const bytes = await invoke<number[]>('db_read_annotation_asset_file', { assetId });

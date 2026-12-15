@@ -10,7 +10,6 @@ export interface AppearancePreferences {
   pageDimming: PageDimmingLevel;
   appTextScale: AppTextScale;
   reducedMotion: ReducedMotionMode;
-  calmChrome: boolean;
 }
 
 export const DEFAULT_APPEARANCE_PREFERENCES: AppearancePreferences = {
@@ -18,7 +17,6 @@ export const DEFAULT_APPEARANCE_PREFERENCES: AppearancePreferences = {
   pageDimming: "0%",
   appTextScale: "100%",
   reducedMotion: "system",
-  calmChrome: true,
 };
 
 export const DEFAULT_MIN_CANVAS_WIDTH = 350;
@@ -266,9 +264,6 @@ export function parseSettingsRows(
           prefs.reducedMotion = row.value;
         }
         break;
-      case "calm_chrome":
-        prefs.calmChrome = row.value === "true";
-        break;
     }
   }
 
@@ -286,7 +281,6 @@ export function serializeSettingValue(
   if (key === "pageDimming") dbKey = "page_dimming";
   if (key === "appTextScale") dbKey = "app_text_scale";
   if (key === "reducedMotion") dbKey = "reduced_motion";
-  if (key === "calmChrome") dbKey = "calm_chrome";
 
   let strVal = String(val);
   if (typeof val === "boolean") {

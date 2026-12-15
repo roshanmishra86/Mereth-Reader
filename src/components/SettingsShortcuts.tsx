@@ -20,9 +20,7 @@ export function SettingsShortcuts() {
     <div className="settings-shortcuts-view">
       <div className="shortcuts-header">
         <div>
-          <span className="eyebrow">Discoverable Controls · FR-8.7</span>
-          <h2>Keyboard Shortcuts Map</h2>
-          <p>Full keyboard accessibility for view modes, navigation, search, panes, and reading actions.</p>
+          <h1>Keyboard shortcuts</h1>
         </div>
       </div>
 

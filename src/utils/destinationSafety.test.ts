@@ -15,6 +15,8 @@ describe('destination safety (FR-14.6)', () => {
 
   it('suggests copy names without overwriting', () => {
     expect(suggestCopyPath('reviews.csv')).toBe('reviews copy.csv');
+    expect(suggestCopyPath('/v1.2/reviews')).toBe('/v1.2/reviews copy');
+    expect(suggestCopyPath('C:\\v1.2\\.notes')).toBe('C:\\v1.2\\.notes copy');
     expect(suggestCopyPath('reviews')).toBe('reviews copy');
   });
 });

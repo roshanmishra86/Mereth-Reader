@@ -8,6 +8,7 @@
 //! - `manifest.json`: Structured package manifest (schema: `mereth.markdown-package`).
 
 use crate::db::Database;
+use crate::export::write_file_atomic;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -65,7 +66,11 @@ pub fn export_markdown_package(
     let mut asset_entries: Vec<ManifestEntry> = Vec::new();
     let mut review_entries: Vec<ManifestEntry> = Vec::new();
 
-    let notes = db.list_notes(false, None, None)?;
+    let notes: Vec<_> = db
+        .list_notes(false, None, None)?
+        .into_iter()
+        .filter(|note| note.note_type != "scratch")
+        .collect();
 
     // 1. Export Notes
     for note in &notes {
@@ -92,7 +97,7 @@ pub fn export_markdown_package(
                 }
             }
         }
-        fs::write(&note_file_path, content)
+        write_file_atomic(&note_file_path, content.as_bytes())
             .map_err(|e| format!("Failed to write note file: {e}"))?;
 
         note_entries.push(ManifestEntry {
@@ -112,9 +117,11 @@ pub fn export_markdown_package(
 
         let annotations = db.get_annotations_for_document(&doc.id, false)?;
 
+        let author_yaml = yaml_opt_str(doc.author.as_deref());
+        let doi_yaml = yaml_opt_str(doc.doi.as_deref());
         let mut doc_content = format!(
-      "---\nid: {:?}\ntitle: {:?}\nauthor: {:?}\nsha256_hash: {:?}\ndoi: {:?}\ncreated_at: {:?}\nprovenance: {:?}\n---\n\n# {}\n\n",
-      doc.id, doc.title, doc.author, doc.sha256_hash, doc.doi, doc.created_at, doc.provenance, doc.title
+      "---\nid: {:?}\ntitle: {:?}\nauthor: {}\nsha256_hash: {:?}\ndoi: {}\ncreated_at: {:?}\nprovenance: {:?}\n---\n\n# {}\n\n",
+      doc.id, doc.title, author_yaml, doc.sha256_hash, doi_yaml, doc.created_at, doc.provenance, doc.title
     );
 
         if let Some(author) = &doc.author {
@@ -140,7 +147,7 @@ pub fn export_markdown_package(
             }
         }
 
-        fs::write(&source_file_path, doc_content)
+        write_file_atomic(&source_file_path, doc_content.as_bytes())
             .map_err(|e| format!("Failed to write source file: {e}"))?;
 
         source_entries.push(ManifestEntry {
@@ -191,7 +198,7 @@ pub fn export_markdown_package(
                 p.question, p.prompt_type, p.answer
             ));
         }
-        fs::write(&reviews_file_path, review_content)
+        write_file_atomic(&reviews_file_path, review_content.as_bytes())
             .map_err(|e| format!("Failed to write reviews file: {e}"))?;
 
         review_entries.push(ManifestEntry {
@@ -221,7 +228,7 @@ pub fn export_markdown_package(
 
     let manifest_path = dest_path.join("manifest.json");
     let manifest_json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
-    fs::write(&manifest_path, format!("{manifest_json}\n"))
+    write_file_atomic(&manifest_path, format!("{manifest_json}\n").as_bytes())
         .map_err(|e| format!("Failed to write package manifest: {e}"))?;
 
     // 6. Record export in database
@@ -345,4 +352,23 @@ pub fn record_export(
     .map_err(|e| format!("Failed to record export in database: {e}"))?;
 
     Ok(())
+}
+
+fn yaml_opt_str(value: Option<&str>) -> String {
+    match value {
+        Some(v) => serde_json::to_string(v).unwrap_or_else(|_| format!("{v:?}")),
+        None => "null".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::yaml_opt_str;
+
+    #[test]
+    fn yaml_opt_str_formats_options_without_rust_debug_syntax() {
+        assert_eq!(yaml_opt_str(None), "null");
+        assert_eq!(yaml_opt_str(Some("Jane Doe")), "\"Jane Doe\"");
+        assert_eq!(yaml_opt_str(Some("10.1000/xyz")), "\"10.1000/xyz\"");
+    }
 }

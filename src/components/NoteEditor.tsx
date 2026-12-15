@@ -77,6 +77,8 @@ export interface NoteEditorProps {
   linkableNotes?: NoteRecord[];
   linkableAnnotations?: AnnotationRecord[];
   onOpenAnnotation?: (annotation: AnnotationRecord) => void;
+  /** When hosted inside NotesView, avoid duplicating actions/panels already in the workspace header & right inspector. */
+  inKnowledgeWorkspace?: boolean;
 }
 
 
@@ -112,6 +114,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
   linkableNotes = [],
   linkableAnnotations = [],
   onOpenAnnotation,
+  inKnowledgeWorkspace = false,
 }, ref) => {
   const [title, setTitle] = useState(note.title);
   const [bodyMarkdown, setBodyMarkdown] = useState(note.body_markdown);
@@ -429,7 +432,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
         <div className="banner warning" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '12px' }}>
           <div>
             <strong>Note is in Trash</strong>
-            <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#444141' }}>
+            <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'var(--color-text-soft)' }}>
               This note is trashed and will be permanently deleted after 30 days.
             </p>
           </div>
@@ -441,8 +444,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
             )}
             {onPurgeNote && (
               <button
-                className="button compact"
-                style={{ color: '#ae1800' }}
+                className="button compact danger-ghost"
                 onClick={() => onPurgeNote(note.id)}
               >
                 Permanently delete
@@ -457,7 +459,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
         <div className="banner info" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <div>
             <strong>Scratch Note</strong>
-            <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#444141' }}>
+            <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'var(--color-text-soft)' }}>
               Scratch notes are temporary workpads and are excluded from polished knowledge exports until promoted.
             </p>
           </div>
@@ -473,23 +475,22 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
       )}
 
       {/* Editor Header & Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', borderBottom: '1px solid rgba(32,30,29,.2)', paddingBottom: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div className="note-editor-header">
+        <div className="note-editor-meta">
           <span className="eyebrow" style={{ margin: 0 }}>
             {note.note_type} note
           </span>
-          <span style={{ fontSize: '10px', color: saveStatus === 'dirty' ? '#ae1800' : '#605d5d' }}>
-            {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'dirty' ? 'Unsaved edits' : `Autosaved · ${revisions.length} revisions kept`}
+          <span style={{ fontSize: '11px', color: saveStatus === 'dirty' ? 'var(--color-accent-700)' : 'var(--color-text-muted)' }}>
+            {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'dirty' ? 'Unsaved edits' : `Autosaved · ${revisions.length} revisions`}
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {onRememberNote && (
+        <div className="note-editor-actions">
+          {!inKnowledgeWorkspace && onRememberNote && (
             <button
               className="outline-button"
-              style={{ fontSize: '10.5px', padding: '3px 8px' }}
               onClick={() => onRememberNote(note)}
-              title="Create a review prompt linked to this note (FR-11.1)"
+              title="Create a review prompt linked to this note"
             >
               Remember
             </button>
@@ -502,51 +503,48 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
 
           <button
             className="outline-button"
-            style={{ fontSize: '10.5px', padding: '3px 8px' }}
             onClick={handleOpenSplit}
-            title="Split selected passage or entire note into an atomic concept note (FR-10.6)"
+            title="Split selected passage or entire note into an atomic concept note"
           >
-            ✂ Split Note
+            Split Note
           </button>
+
+          {!inKnowledgeWorkspace && (
+            <button
+              className="outline-button"
+              onClick={() => setEditorMode(previewMode ? 'edit' : 'read')}
+            >
+              {previewMode ? 'Edit Markdown' : 'Preview'}
+            </button>
+          )}
 
           <button
             className="outline-button"
-            style={{ fontSize: '10.5px', padding: '3px 8px' }}
-            onClick={() => setEditorMode(previewMode ? 'edit' : 'read')}
-          >
-            {previewMode ? 'Edit Markdown' : 'Preview'}
-          </button>
-
-          <button
-            className="outline-button"
-            style={{ fontSize: '10.5px', padding: '3px 8px' }}
             onClick={() => setShowRevisions(!showRevisions)}
           >
             History ({revisions.length})
           </button>
 
-          {onTrash && !note.deleted_at && (
+          {!inKnowledgeWorkspace && onTrash && !note.deleted_at && (
             <button
               className="outline-button"
-              style={{ fontSize: '10.5px', padding: '3px 8px', color: '#ae1800' }}
+              style={{ color: 'var(--color-accent-700)' }}
               onClick={() => onTrash(note.id)}
             >
               Trash
             </button>
           )}
-          {onRestoreNote && note.deleted_at && (
+          {!inKnowledgeWorkspace && onRestoreNote && note.deleted_at && (
             <button
               className="button compact primary"
-              style={{ fontSize: '10.5px', padding: '3px 8px' }}
               onClick={() => onRestoreNote(note.id)}
             >
               Restore
             </button>
           )}
-          {onPurgeNote && note.deleted_at && (
+          {!inKnowledgeWorkspace && onPurgeNote && note.deleted_at && (
             <button
-              className="button compact"
-              style={{ fontSize: '10.5px', padding: '3px 8px', color: '#ae1800' }}
+              className="button compact danger-ghost"
               onClick={() => onPurgeNote(note.id)}
             >
               Delete Permanently
@@ -561,39 +559,28 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
 
       {/* Revisions History Drawer */}
       {showRevisions && (
-        <div style={{ background: '#eae9e9', border: '1px solid rgba(32,30,29,.3)', padding: '12px', marginBottom: '14px', borderRadius: '2px' }}>
+        <div className="note-revisions-drawer">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <strong style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Local Revision History (Max 20 Bounded)
             </strong>
-            <button className="icon-button" style={{ fontSize: '12px' }} onClick={() => setShowRevisions(false)}><Icon name="x" /></button>
+            <button className="icon-button" style={{ fontSize: '12px' }} onClick={() => setShowRevisions(false)} aria-label="Close revision history"><Icon name="x" /></button>
           </div>
           {revisions.length === 0 ? (
-            <div style={{ fontSize: '11px', color: '#605d5d' }}>No prior revisions recorded.</div>
+            <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>No prior revisions recorded.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
               {revisions.map((rev, index) => {
                 const prevRev = index < revisions.length - 1 ? revisions[index + 1] : rev;
                 const diff = diffNoteRevisions(prevRev, rev);
                 return (
-                  <div
-                    key={rev.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '6px 8px',
-                      background: '#f3f2f2',
-                      border: '1px solid rgba(32,30,29,.2)',
-                      fontSize: '11px',
-                    }}
-                  >
+                  <div key={rev.id} className="note-revision-row">
                     <div>
                       <strong>Rev #{rev.revision_number}</strong>
-                      <span style={{ marginLeft: '8px', color: '#605d5d', fontSize: '10px' }}>
+                      <span style={{ marginLeft: '8px', color: 'var(--color-text-muted)', fontSize: '10px' }}>
                         {new Date(rev.created_at).toLocaleTimeString()}
                       </span>
-                      <small style={{ display: 'block', color: '#444141', marginTop: '2px' }}>
+                      <small style={{ display: 'block', color: 'var(--color-text-soft)', marginTop: '2px' }}>
                         {diff.description}
                       </small>
                     </div>
@@ -641,15 +628,16 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
             fontWeight: 700,
             padding: '6px 0',
             border: 0,
-            borderBottom: '2px solid rgba(32,30,29,.4)',
+            borderBottom: '2px solid var(--color-divider)',
             background: 'transparent',
+            color: 'var(--color-text)',
             outline: 0,
             fontFamily: 'inherit',
           }}
         />
         {conceptGuidance && conceptGuidance.suggestion && (
-          <div style={{ marginTop: '4px', fontSize: '10.5px', color: '#ae1800', fontStyle: 'italic' }}>
-            💡 {conceptGuidance.suggestion}
+          <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--color-accent-700)', fontStyle: 'italic' }}>
+            {conceptGuidance.suggestion}
           </div>
         )}
       </div>
@@ -674,15 +662,16 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
           className="note-markdown-rendered"
           onClick={handlePreviewClick}
           style={{
-            padding: '12px',
-            background: '#eae9e9',
-            border: '1px solid rgba(32,30,29,.2)',
+            padding: '14px',
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-divider-soft)',
+            color: 'var(--color-text)',
             minHeight: '200px',
             fontFamily: 'inherit',
             lineHeight: 1.6,
           }}
           dangerouslySetInnerHTML={{
-            __html: renderedMarkdown || '<em style="color: #605d5d">Empty note body.</em>',
+            __html: renderedMarkdown || '<em style="color: var(--color-text-muted)">Empty note body.</em>',
           }}
         />
       ) : (
@@ -706,9 +695,10 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
             style={{
               width: '100%',
               minHeight: '220px',
-              padding: '12px',
-              border: '1px solid rgba(32,30,29,.4)',
-              background: '#eae9e9',
+              padding: '14px',
+              border: '1px solid var(--color-divider)',
+              background: 'var(--color-surface)',
+              color: 'var(--color-text)',
               fontFamily: 'inherit',
               fontSize: '13px',
               lineHeight: 1.6,
@@ -751,45 +741,48 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
       )}
       <div className="note-word-count"><span>{bodyMarkdown.length.toLocaleString()} characters</span><span>{wordCount.toLocaleString()} words</span></div>
 
-      {/* Evidence & Excerpts Section (FR-10.1, FR-10.2) */}
-      <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid rgba(32,30,29,.2)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-          <strong style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Attached Evidence & Source Excerpts ({evidenceBlocks.length})
-          </strong>
-        </div>
+      {/* Evidence & Backlinks: shown inline only when NoteEditor is standalone (NotesView hosts them in the right inspector) */}
+      {!inKnowledgeWorkspace && (
+        <>
+          <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <strong style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Attached Evidence & Source Excerpts ({evidenceBlocks.length})
+              </strong>
+            </div>
 
-        {evidenceBlocks.length === 0 ? (
-          <div style={{ fontSize: '11.5px', color: '#605d5d', fontStyle: 'italic', padding: '8px 0' }}>
-            No evidence blocks attached yet. Use &ldquo;Add to note&rdquo; on annotations or selections in the reader.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {evidenceBlocks.map((block, index) => (
-              <EvidenceBlockCard
-                key={block.id}
-                block={block}
-                canMoveUp={index > 0}
-                canMoveDown={index < evidenceBlocks.length - 1}
-                onMoveUp={() => handleMoveBlock(index, 'up')}
-                onMoveDown={() => handleMoveBlock(index, 'down')}
-                onDelete={() => onDeleteEvidence && void onDeleteEvidence(block.id)}
-                onUpdateComment={(comment) => onUpdateEvidenceComment && void onUpdateEvidenceComment(block.id, comment)}
-                onNavigateToSource={(b) => onNavigateToSource && onNavigateToSource(b)}
-                onRemember={(b) => onRememberEvidence && onRememberEvidence(b)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+            {evidenceBlocks.length === 0 ? (
+              <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '8px 0' }}>
+                No evidence blocks attached yet. Use &ldquo;Add to note&rdquo; on annotations or selections in the reader.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {evidenceBlocks.map((block, index) => (
+                  <EvidenceBlockCard
+                    key={block.id}
+                    block={block}
+                    canMoveUp={index > 0}
+                    canMoveDown={index < evidenceBlocks.length - 1}
+                    onMoveUp={() => handleMoveBlock(index, 'up')}
+                    onMoveDown={() => handleMoveBlock(index, 'down')}
+                    onDelete={() => onDeleteEvidence && void onDeleteEvidence(block.id)}
+                    onUpdateComment={(comment) => onUpdateEvidenceComment && void onUpdateEvidenceComment(block.id, comment)}
+                    onNavigateToSource={(b) => onNavigateToSource && onNavigateToSource(b)}
+                    onRemember={(b) => onRememberEvidence && onRememberEvidence(b)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
 
-      {/* Backlinks & Linked Mentions Panel (FR-10.5) */}
-      <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid rgba(32,30,29,.2)' }}>
-        <BacklinksPanel
-          backlinks={backlinks}
-          onOpenNote={(noteId) => onOpenNote && onOpenNote(noteId)}
-        />
-      </section>
+          <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
+            <BacklinksPanel
+              backlinks={backlinks}
+              onOpenNote={(noteId) => onOpenNote && onOpenNote(noteId)}
+            />
+          </section>
+        </>
+      )}
 
       {/* Split Note Modal (FR-10.6) */}
       <SplitNoteModal

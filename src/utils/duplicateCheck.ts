@@ -7,7 +7,7 @@
  * Strict TypeScript without `any` types.
  */
 
-import { DocumentRecord, DuplicateCheckResult, createDocumentRecord, OwnershipMode } from './pdfImport';
+import { DocumentRecord, createDocumentRecord, OwnershipMode } from './pdfImport';
 
 export type DuplicateResolutionAction = 'open_existing' | 'import_new' | 'cancel';
 

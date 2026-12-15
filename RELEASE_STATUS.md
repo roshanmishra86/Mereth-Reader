@@ -83,7 +83,30 @@ installed product behaves correctly on Windows.
   repository quality-gate blocker; it was not hidden behind a global formatting
   rewrite mixed into the functional changes.
 
-## Release evidence still required
+## 2026-10-06 scoped audit and validation interim
+
+Two bounded source audits are preserved in `docs/audits/2026-10-06/reader.md`
+and `docs/audits/2026-10-06/knowledge-export.md`. They found substantial reader,
+annotation, notes, review, backup, and export implementation in source, while
+leaving installed/runtime behavior unknown. The Knowledge/export audit also
+identified an overwrite risk when destination inspection fails, non-atomic
+direct writes, incomplete native CSV/TSV source and event fields, and the
+unavailable annotated-PDF writer. These are implementation findings, not
+reproduced runtime failures.
+
+The validation audit reports the direct TypeScript/Vite build, Rust formatting,
+102 Rust library tests, installer configuration validator, and direct Node
+performance/PDF probes passed. The full Vitest suite was interrupted (exit 130).
+Three targeted probe tests failed parsing empty captured stdout, while both
+underlying scripts passed directly; the wrapper discrepancy's cause is unknown.
+`cargo check --locked` was interrupted during compilation with no final result.
+Windows installer/runtime testing was not performed. `pnpm --version` failed
+because Corepack could not write to a read-only cache (`EROFS`); no install was
+attempted. Exact commands and results are in the separate
+`docs/audits/2026-10-06/validation.md`. These outcomes do not replace the
+release-specific evidence above or make the incomplete suite green.
+
+## Evidence required for a future release
 
 - All local quality gates pass on the release commit.
 - The tag-driven release workflow produces a GitHub Release with a downloadable
@@ -95,8 +118,9 @@ installed product behaves correctly on Windows.
   clean-profile restore.
 - Windows display scaling, accessibility, corpus stress, and performance checks
   are recorded with their environment and results.
-- A signing decision is made. A public production release requires an
-  organization-controlled certificate and successful CI signing verification.
+- For a public production release, an organization-controlled certificate and
+  successful CI signing verification are required. Personal-use releases have
+  the documented signing waiver.
 
 ## Known product limitations
 

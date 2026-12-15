@@ -18,10 +18,10 @@ import { createDocumentRecord, DocumentRecord, OwnershipMode } from "./utils/pdf
 import {
   loadPdfDocument,
   evictPdfDocument,
-  extractPdfPageTexts,
   getPdfPageTextItems,
   getPdfPageBaseSize,
   LoadedPdfInfo,
+  PdfPasswordError,
 } from "./utils/pdfViewer";
 import { ImportModal } from "./components/ImportModal";
 import { Icon, IconName } from "./components/icons";
@@ -45,7 +45,7 @@ import {
 } from "./utils/viewModeUtils";
 import { ReaderCanvas } from "./components/ReaderCanvas";
 import { SearchOptions, performAdvancedSearch, getNextMatchIndex, DEFAULT_SEARCH_OPTIONS, searchDocumentTextFts, DetailedSearchMatch } from "./utils/searchUtils";
-import { loadVersionedPageTexts, persistVersionedPageTexts } from "./utils/pageTextIo";
+import { loadVersionedPageTexts } from "./utils/pageTextIo";
 import { resolveOutlineTree, type ParsedOutlineNode } from "./utils/navigationUtils";
 import { resolveShortcutAction } from "./utils/shortcutUtils";
 import { getPdfPageEmbeddedAnnotations } from "./utils/pdfViewer";
@@ -125,7 +125,7 @@ import {
   createAnnotation,
   createAreaCapture,
   loadAnnotationAssets,
-  readAnnotationAssetBlob,
+  readAnnotationAssetDataUrl,
   restoreAnnotation,
   trashAnnotation,
   purgeAnnotation,
@@ -150,7 +150,7 @@ import {
 } from "./utils/annotationAnchor";
 import type { EvidenceBlockRecord } from "./utils/evidenceTypes";
 import { createEvidenceBlockFromAnnotation } from "./utils/evidenceTypes";
-import { addEvidenceBlock } from "./utils/evidenceIo";
+import { addEvidenceBlock, getLinkedAnnotationIds } from "./utils/evidenceIo";
 import type { ReviewPromptRecord } from "./utils/promptTypes";
 import { PromptEditorModal } from "./components/PromptEditorModal";
 import { createReviewPrompt, getReviewPrompt, listReviewPrompts, updateReviewPrompt } from "./utils/promptsIo";
@@ -172,10 +172,10 @@ import {
   type ReviewSessionCard,
   type ReviewSessionState,
 } from "./utils/reviewSession";
-import { ReviewUndoStack, undoReviewEvent, defaultReviewDb } from "./utils/reviewUndo";
-import { renderClozeCard, getUniqueClozeIndices } from "./utils/cloze";
+import { ReviewUndoStack } from "./utils/reviewUndo";
+import { renderClozeCard } from "./utils/cloze";
 import type { DueReviewPromptRecord, ReviewQueueStats } from "./utils/reviewIo";
-import { getDailyReviewUsage, getDueReviewPrompts, getReviewHistory, getReviewQueueStats, getRecentReviewEvents, getReviewSchedule, recordReviewEvent, undoReviewEventIpc } from "./utils/reviewIo";
+import { getDailyReviewUsage, getDueReviewPrompts, getReviewHistory, getReviewQueueStats, getRecentReviewEvents, getReviewSchedule, recordReviewEvent, rescheduleReviewPrompt, undoReviewEventIpc } from "./utils/reviewIo";
 import { limitReviewSession } from "./utils/reviewSession";
 import type { RecentReviewEventRecord } from "./utils/reviewIo";
 import { PromptRepairModal } from "./components/PromptRepairModal";
@@ -201,8 +201,6 @@ import { pendingWork } from './utils/pendingWork';
 import {
   checkDestination,
   resolveDestinationSafety,
-  suggestCopyPath,
-  type DestinationSnapshot,
 } from "./utils/destinationSafety";
 
 type Destination = "library" | "reader" | "notes" | "knowledge" | "review" | "settings";
@@ -222,6 +220,7 @@ interface LaunchRoutePayload {
   } | null;
   deepLink?: DeepLinkRoute | null;
   focus_existing_window?: boolean;
+  error?: string | null;
 }
 
 const nav = [
@@ -288,11 +287,13 @@ function App() {
 
   // Recovery & Password Dialog state
   const [passwordPromptDoc, setPasswordPromptDoc] = useState<DocumentRecord | null>(null);
+  const [documentPassword, setDocumentPassword] = useState<string | undefined>(undefined);
   const [isPasswordRejected, setIsPasswordRejected] = useState(false);
   const [scannedPdfBannerVisible, setScannedPdfBannerVisible] = useState(false);
   const [versionMismatchBannerVisible, setVersionMismatchBannerVisible] = useState(false);
   const [sessionSynthesisOpen, setSessionSynthesisOpen] = useState(false);
   const [externalLinkUrl, setExternalLinkUrl] = useState<string | null>(null);
+  const [linkedAnnotationIds, setLinkedAnnotationIds] = useState<Set<string>>(() => new Set());
 
   // Task 5.1 (FR-8.8): Intercept all external link clicks and disclose destination before browser handoff
   useEffect(() => {
@@ -402,7 +403,6 @@ function App() {
   // list so Restore/Purge stay truthful without hiding what is recoverable.
   const [trashedAnnotations, setTrashedAnnotations] = useState<AnnotationRecord[]>([]);
   const [notesList, setNotesList] = useState<Array<{ id: string; title: string; type: string }>>([]);
-  const [reviewPromptsList] = useState<Array<{ id: string; prompt: string }>>([]);
   const [activeReviewSessionState, setActiveReviewSessionState] = useState<ReviewSessionState | null>(() => getActiveReviewSession());
   const handleReviewSessionChange = useCallback((s: ReviewSessionState | null) => {
     setActiveReviewSessionState(s);
@@ -429,6 +429,10 @@ function App() {
   const handleLaunchRoutePayload = (payload: LaunchRoutePayload) => {
     if (!dbReadyRef.current) {
       pendingLaunchRoutesRef.current.push(payload);
+      return;
+    }
+    if (payload.error) {
+      setOperationError(payload.error);
       return;
     }
     // Task 2.9 gate mark (dev-only) so boot failures are attributable.
@@ -511,6 +515,7 @@ function App() {
       });
       if (result?.note?.id) {
         setSelectedNoteId(result.note.id);
+        setLinkedAnnotationIds((prev) => new Set(prev).add(annotation.id));
         return;
       }
       throw new Error('Capture returned no source note.');
@@ -541,6 +546,7 @@ function App() {
 
         await addEvidenceBlock(fallbackBlock);
         setSelectedNoteId(targetNote.id);
+        setLinkedAnnotationIds((prev) => new Set(prev).add(annotation.id));
       } catch (fallbackErr) {
         console.error("Failed to add annotation to note via fallback:", fallbackErr);
         setOperationError(`Could not capture annotation: ${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)}`);
@@ -721,6 +727,13 @@ function App() {
           setCollections(cols);
         }
 
+        try {
+          const initialNotes = await listNotes();
+          setNotesList(initialNotes.map((n) => ({ id: n.id, title: n.title, type: n.note_type })));
+        } catch {
+          // Notes table may be empty or unavailable in browser preview
+        }
+
         const dbJobs = await invoke<BackgroundJob[]>("db_get_jobs");
         if (dbJobs && dbJobs.length > 0) {
           for (const job of dbJobs) {
@@ -753,35 +766,31 @@ function App() {
     initDbAndLoadData();
   }, []);
 
-  // Tauri single-instance launch routing listener and initial launch route check
-  // The initial route is consumed exactly once: this effect re-runs whenever
-  // `documents` changes (e.g. the import completing), and re-handling the same
-  // initial route would re-open the just-opened document, parsing the PDF a
-  // second time and losing the first open's reading position.
-  const initialRouteConsumedRef = useRef(false);
+  // Launch handlers read documentsRef, so library updates need no resubscription.
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     async function setupLaunchListener() {
       try {
-        unlisten = await listen<LaunchRoutePayload>("launch-route", (event) => {
-          if (event.payload) {
-            handleLaunchRoutePayload(event.payload);
-          }
+        unlisten = await listen<LaunchRoutePayload>("launch-route", ({ payload }) => {
+          if (!disposed && payload) handleLaunchRoutePayload(payload);
         });
-        const initialRoute = await invoke<LaunchRoutePayload>("cmd_get_initial_launch_route");
-        if (initialRoute && !initialRouteConsumedRef.current) {
-          initialRouteConsumedRef.current = true;
-          handleLaunchRoutePayload(initialRoute);
+        if (disposed) {
+          unlisten();
+          return;
         }
+        const initialRoute = await invoke<LaunchRoutePayload>("cmd_get_initial_launch_route");
+        if (!disposed && initialRoute) handleLaunchRoutePayload(initialRoute);
       } catch {
-        // Dev environment fallback
+        // The browser preview has no native launch events.
       }
     }
-    setupLaunchListener();
+    void setupLaunchListener();
     return () => {
-      if (unlisten) unlisten();
+      disposed = true;
+      unlisten?.();
     };
-  }, [documents]);
+  }, []);
 
   // Task 2.9 in-app performance gate: the driver module is code-split and only
   // ever loaded when VITE_PERF_MEASURE=1 (dev-only measurement runs).
@@ -809,17 +818,50 @@ function App() {
         closeActiveDocument();
       }
       const target = event.target as HTMLElement;
-      if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) {
-        if (event.key.toLowerCase() === "r" && !event.metaKey && !event.ctrlKey) setDestination("reader");
+      const tag = target.tagName.toLowerCase();
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select' && tag !== 'button' && !target.isContentEditable) {
+        if (event.key.toLowerCase() === "r" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          setDestination("reader");
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const reloadAllAppData = useCallback(async () => {
+    try {
+      const [docs, removed, cols] = await Promise.all([
+        invoke<DocumentRecord[]>("db_get_documents"),
+        invoke<DocumentRecord[]>("db_get_removed_documents"),
+        invoke<CollectionItem[]>("db_get_collections"),
+      ]);
+      const nextDocs = docs ?? [];
+      documentsRef.current = nextDocs;
+      setDocuments(nextDocs);
+      setRemovedDocuments(removed ?? []);
+      setCollections(cols ?? []);
+      try {
+        const allNotes = await listNotes();
+        setNotesList(allNotes.map((n) => ({ id: n.id, title: n.title, type: n.note_type })));
+      } catch {
+        setNotesList([]);
+      }
+      setActiveDocument(null);
+      setActiveSession(null);
+      setAnnotationsList([]);
+      setTrashedAnnotations([]);
+      setLinkedAnnotationIds(new Set());
+      setSelected("");
+    } catch (error) {
+      setOperationError(`Could not reload restored data: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, []);
+
   useEffect(() => {
     if (!activeDocument) {
       setRememberedPromptAnnotationIds(new Set());
+      setLinkedAnnotationIds(new Set());
       return;
     }
     const annotationIds = new Set(annotationsList.map((annotation) => annotation.id));
@@ -835,6 +877,11 @@ function App() {
       );
     }).catch(() => {
       if (!cancelled) setRememberedPromptAnnotationIds(new Set());
+    });
+    void getLinkedAnnotationIds(activeDocument.id).then((ids) => {
+      if (!cancelled) setLinkedAnnotationIds(new Set(ids));
+    }).catch(() => {
+      if (!cancelled) setLinkedAnnotationIds(new Set());
     });
     return () => {
       cancelled = true;
@@ -871,6 +918,8 @@ function App() {
     setVersionOffer(null);
     setVersionStatus(null);
     setActiveFileHash(null);
+    setDocumentPassword(undefined);
+    setIsPasswordRejected(false);
     setReanchorDecision(null);
     setReanchorSummary(null);
     setOperationError(null);
@@ -931,17 +980,13 @@ function App() {
 
     if (openRequestId !== openDocumentRequestId.current) return;
 
-    if (doc.is_password_protected || doc.filepath.includes("password") || doc.filepath.includes("protected")) {
+    if (doc.is_password_protected) {
       setPasswordPromptDoc(updatedDoc);
     } else {
       setPasswordPromptDoc(null);
     }
 
-    if (doc.is_scanned || doc.filepath.includes("scanned")) {
-      setScannedPdfBannerVisible(true);
-    } else {
-      setScannedPdfBannerVisible(false);
-    }
+    setScannedPdfBannerVisible(Boolean(doc.is_scanned));
 
     // Task 3.3 (FR-7.3): compare the bytes at the known path against the
     // version row annotations reference. A difference is treated as a new
@@ -1040,18 +1085,19 @@ function App() {
       if (!metadata.exists) throw new Error(`The PDF no longer exists at ${path}`);
       const existing = documentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
       if (existing) { await openDocument(existing); return; }
-      let filepath = metadata.filepath;
-      let originalFilepath: string | undefined;
-      if (mode === 'managed_library') {
-        filepath = await invoke<string>('import_copy_to_managed_library', { sourcePath: metadata.filepath });
-        originalFilepath = metadata.filepath;
-      }
-      const record = createDocumentRecord({
-        title: metadata.filename.replace(/\.pdf$/i, ''), filepath,
-        original_filepath: originalFilepath, sha256_hash: metadata.sha256_hash,
+      let record = createDocumentRecord({
+        title: metadata.filename.replace(/\.pdf$/i, ''), filepath: metadata.filepath,
+        original_filepath: mode === 'managed_library' ? metadata.filepath : undefined, sha256_hash: metadata.sha256_hash,
         page_count: Math.max(1, metadata.page_count), ownership_mode: mode,
       });
-      await invoke('db_add_document', { doc: record });
+      if (mode === 'managed_library') {
+        record = await invoke<DocumentRecord>('db_import_managed_document', {
+          sourcePath: metadata.filepath,
+          doc: record,
+        });
+      } else {
+        await invoke('db_add_document', { doc: record });
+      }
       setDocuments((current) => [record, ...current.filter((doc) => doc.id !== record.id)]);
       await openDocument(record);
       perfMark(`open.source:${source}`);
@@ -1106,24 +1152,22 @@ function App() {
 
   const handlePasswordSubmit = (password: string) => {
     const validation = validatePdfPassword(password);
-    if (!validation.isValid || password === "wrong") {
+    if (!validation.isValid) {
       setIsPasswordRejected(true);
       return;
     }
 
     setIsPasswordRejected(false);
+    setDocumentPassword(password);
     if (passwordPromptDoc) {
-      const unlockedDoc: DocumentRecord = {
-        ...passwordPromptDoc,
-        is_password_protected: false,
-      };
-      setActiveDocument(unlockedDoc);
+      setActiveDocument({ ...passwordPromptDoc, is_password_protected: false });
       setPasswordPromptDoc(null);
     }
   };
 
   const handlePasswordCancel = () => {
     setPasswordPromptDoc(null);
+    setDocumentPassword(undefined);
     setIsPasswordRejected(false);
     setDestination("library");
   };
@@ -1530,7 +1574,6 @@ function App() {
             >
               <Glyph name={glyph} />
               <span>{label}</span>
-              {id === "review" && reviewPromptsList.length > 0 && <em>{reviewPromptsList.length}</em>}
             </button>
           ))}
           <button
@@ -1562,7 +1605,7 @@ function App() {
               <EmptyState
                 viewType="library"
                 customTitle="No document open"
-                customDescription="Open a PDF from your library or from disk to start reading. Nothing is bundled or fabricated — your documents are the content."
+                customDescription="Open a PDF from your library or from disk to start reading."
                 onPrimaryAction={() => void requestOpenPdf()}
               />
             ) : activeDocument.is_missing ? (
@@ -1630,6 +1673,12 @@ function App() {
                 setRightTab={setRightTab}
                 setSelected={setSelected}
                 totalPages={activeDocument.page_count}
+                documentPassword={documentPassword}
+                onPasswordRequired={(incorrect) => {
+                  setIsPasswordRejected(incorrect);
+                  setPasswordPromptDoc(activeDocument);
+                }}
+                linkedAnnotationIds={linkedAnnotationIds}
                 rememberedAnnotationIds={rememberedPromptAnnotationIds}
                 onAddEvidenceToNote={handleAddAnnotationToNote}
                 onRememberAnnotation={handleRememberAnnotation}
@@ -1657,6 +1706,7 @@ function App() {
             onUpdateDocument={handleUpdateDocument}
             onUpdateCollections={handleUpdateCollections}
             onRestoreDocument={(id) => void handleRestoreDocument(id)}
+            onRemoveDocument={(id) => void handleDeleteRecord(id)}
             onPurgeDocument={handlePurgeDocument}
           />
         )}
@@ -1718,6 +1768,7 @@ function App() {
             updates={updates}
             reviewPreferences={reviewPreferences}
             onUpdateReviewPreferences={handleUpdateReviewPreferences}
+            onBackupRestored={reloadAllAppData}
           />
         )}
       </section>
@@ -1851,6 +1902,8 @@ export type ReaderProps = {
   onRememberAnnotation?: (annotation: AnnotationRecord) => void;
   onExternalLink?: (url: string) => void;
   onOpenNoteInKnowledge?: (noteId: string) => void;
+  documentPassword?: string;
+  onPasswordRequired?: (incorrect: boolean) => void;
 };
 
 function Reader(props: ReaderProps) {
@@ -1877,7 +1930,7 @@ function Reader(props: ReaderProps) {
   const [rotation, setRotation] = useState<RotationAngle>(
     props.activeSession?.rotation || 0
   );
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [searchFocusTrigger, setSearchFocusTrigger] = useState(0);
 
   const [currentPage, setCurrentPage] = useState<number>(
     props.activeSession?.current_page || 1
@@ -2083,16 +2136,8 @@ function Reader(props: ReaderProps) {
   const [areaCaption, setAreaCaption] = useState("");
   const [areaSaving, setAreaSaving] = useState(false);
   const [areaError, setAreaError] = useState<string | null>(null);
-  // Object URLs for area-capture crops, keyed by annotation id. Cleaned up on
-  // unmount so long reading sessions do not leak blob URLs.
+  // CSP-safe `data:` URLs for area-capture crops, keyed by annotation id.
   const [annotationAssets, setAnnotationAssets] = useState<Record<string, AnnotationAssetVisual>>({});
-  const objectUrlsRef = useRef<string[]>([]);
-  useEffect(
-    () => () => {
-      for (const url of objectUrlsRef.current) URL.revokeObjectURL(url);
-    },
-    []
-  );
   // ---- Task 3.6: embedded (PDF-born) annotations (FR-9.9) ----
   // The background scan fills one page at a time; overlays and the import
   // preview read from this map, so a 400-page document never blocks reading.
@@ -2171,21 +2216,30 @@ function Reader(props: ReaderProps) {
 
     // Task 2.9 in-app gate mark: dev-only no-op unless VITE_PERF_MEASURE=1.
     perfMark(`load.start:${props.activeDocument.filepath.split("/").pop() ?? "unknown"}`);
-    loadPdfDocument(props.activeDocument.id, props.openGeneration).then((info) => {
-      if (!isMounted) return;
-      if (info) {
-        setLoadedPdf(info);
-        perfMark("load.end");
-      } else {
+    loadPdfDocument(props.activeDocument.id, props.openGeneration, props.documentPassword)
+      .then((info) => {
+        if (!isMounted) return;
+        if (info) {
+          setLoadedPdf(info);
+          perfMark("load.end");
+        } else {
+          setPdfLoadFailed(true);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        if (err instanceof PdfPasswordError) {
+          props.onPasswordRequired?.(err.code === 'incorrect_password');
+          return;
+        }
         setPdfLoadFailed(true);
-      }
-    });
+      });
 
     return () => {
       isMounted = false;
       extractionAbortRef.current?.abort();
     };
-  }, [props.activeDocument.id, props.activeDocument.filepath, props.openGeneration]);
+  }, [props.activeDocument.id, props.activeDocument.filepath, props.openGeneration, props.documentPassword]);
 
   // Hydrate cached page numbers without copying 1,000+ page text strings into React state.
   useEffect(() => {
@@ -2327,7 +2381,7 @@ function Reader(props: ReaderProps) {
     return () => {
       scan.cancelled = true;
     };
-  }, [loadedPdf?.doc, loadedPdf?.numPages, firstPagePainted, props.activeDocument?.id, embeddedImportOpen]);
+  }, [loadedPdf?.doc, loadedPdf?.numPages, firstPagePainted, props.activeDocument?.id]);
 
   // Job drawer cancel/restart drives the durable indexer singleton.
   const activeJobStatus = props.activeDocumentJob?.status;
@@ -2739,6 +2793,9 @@ function Reader(props: ReaderProps) {
         case 'nav.page.last':
           handlePageChange(totalPages);
           break;
+        case 'search.focus':
+          setSearchFocusTrigger((n) => n + 1);
+          break;
         case 'search.next':
           handleNextMatch();
           break;
@@ -2977,7 +3034,7 @@ function Reader(props: ReaderProps) {
     }
   }, [selectionPopup, popupLocked, lockedAnnotationType, popupBusy]);
 
-  // Task 3.4: resolve area-crop assets into object URLs for the overlay.
+  // Task 3.4: resolve area-crop assets into CSP-safe `data:` URLs for the overlay.
   useEffect(() => {
     const areaAnnotations = props.annotationsList.filter((a) => a.annotation_type === "area");
     const missing = areaAnnotations.filter((a) => !annotationAssets[a.id]);
@@ -2991,9 +3048,7 @@ function Reader(props: ReaderProps) {
           const assets = await loadAnnotationAssets(annotation.id);
           const first = assets[0];
           if (!first) continue;
-          const blob = await readAnnotationAssetBlob(first.id);
-          const url = URL.createObjectURL(blob);
-          objectUrlsRef.current.push(url);
+          const url = await readAnnotationAssetDataUrl(first.id);
           next[annotation.id] = { url, caption: first.caption };
         } catch {
           // Asset unavailable (e.g. file removed on disk) — the overlay shows
@@ -3017,13 +3072,6 @@ function Reader(props: ReaderProps) {
     setAreaPending(result);
     setAreaCaption("");
     setAreaError(null);
-  };
-
-  const handleAreaCaptureCancel = () => {
-    setCaptureActive(false);
-    setAreaPending(null);
-    setAreaError(null);
-    setAreaCaption("");
   };
 
   const handleSaveAreaCapture = async () => {
@@ -3216,8 +3264,7 @@ function Reader(props: ReaderProps) {
           onZoomChange={handleZoomChange}
           rotation={rotation}
           onRotateChange={handleRotateChange}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
+          searchFocusTrigger={searchFocusTrigger}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           searchOptions={searchOptions}
@@ -3270,19 +3317,7 @@ function Reader(props: ReaderProps) {
           )}
 
           {props.activeDocumentJob && indexedPageCount < totalPages && (props.activeDocumentJob.status === 'running' || props.activeDocumentJob.status === 'pending') && (
-            <div
-              className="indexing-progress-banner"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '8px 14px',
-                background: '#eef5fc',
-                borderLeft: '4px solid #ec3013',
-                fontSize: '11.5px',
-                color: '#201e1d',
-              }}
-            >
+            <div className="indexing-progress-banner">
               <div>
                 <Icon name="settings" size={12} /> <strong>Indexing text:</strong> {props.activeDocumentJob.processed_pages} / {props.activeDocumentJob.total_pages} pages ({props.activeDocumentJob.progress_percent}%) · Document reading and navigation remain fully usable in parallel.
               </div>
@@ -3510,6 +3545,7 @@ export function RightPane(props: ReaderProps) {
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSaveState, setNoteSaveState] = useState<'saved' | 'saving' | 'error' | 'unsaved'>('saved');
   const [noteDrawerMode, setNoteDrawerMode] = useState<'edit' | 'preview'>('edit');
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const selectedNoteRef = useRef<NoteRecord | null>(null);
   selectedNoteRef.current = selectedNote;
   const noteDraftRef = useRef(noteDraft);
@@ -3758,119 +3794,142 @@ export function RightPane(props: ReaderProps) {
             </span>
           </div>
 
-          {/* Task 3.7 (FR-9.6): search + filters — pure semantics from
-              annotationFilter.ts, benchmarked at 10k items. */}
+          {/* Task 3.7 (FR-9.6): search always visible; advanced filter chips collapse to preserve list space. */}
           <div className="annotation-filters">
-            <input
-              className="filter-search"
-              type="search"
-              placeholder="Search quotes and comments…"
-              value={annotationFilters.searchText}
-              onChange={(e) => patchFilters({ searchText: e.target.value })}
-              aria-label="Search annotation quote and comment text"
-            />
-            <div className="filter-chip-row" role="group" aria-label="Filter by annotation type">
-              {ANNOTATION_TYPES.map((type) => {
-                const on = annotationFilters.types.includes(type);
-                const count = typeCounts[type] ?? 0;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    className={`filter-chip${on ? ' on' : ''}`}
-                    aria-pressed={on}
-                    onClick={() =>
-                      patchFilters({
-                        types: on
-                          ? annotationFilters.types.filter((t) => t !== type)
-                          : [...annotationFilters.types, type],
-                      })
-                    }
-                  >
-                    {type} {count}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="filter-chip-row" role="group" aria-label="Filter by colour label">
-              {props.palette.map((entry) => {
-                const on = annotationFilters.paletteKeys.includes(entry.key);
-                const count = paletteCounts[entry.key] ?? 0;
-                return (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    className={`filter-chip${on ? ' on' : ''}`}
-                    aria-pressed={on}
-                    title={entry.label}
-                    onClick={() =>
-                      patchFilters({
-                        paletteKeys: on
-                          ? annotationFilters.paletteKeys.filter((k) => k !== entry.key)
-                          : [...annotationFilters.paletteKeys, entry.key],
-                      })
-                    }
-                  >
-                    <i className="annotation-swatch" style={{ background: entry.color }} />
-                    {entry.label} {count}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="filter-row">
+            <div className="annotation-filters-bar">
               <input
-                className="filter-tags"
-                type="text"
-                placeholder="Tags: claim, chapter-3"
-                value={annotationFilters.tags.join(', ')}
-                onChange={(e) => patchFilters({ tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) })}
-                aria-label="Filter by tags (comma separated)"
+                className="filter-search"
+                type="search"
+                placeholder="Search quotes and comments…"
+                value={annotationFilters.searchText}
+                onChange={(e) => patchFilters({ searchText: e.target.value })}
+                aria-label="Search annotation quote and comment text"
               />
-            </div>
-            <div className="filter-row filter-pages">
-              <span>Pages</span>
-              <input
-                type="number"
-                min={1}
-                placeholder="from"
-                value={annotationFilters.pageFrom ?? ''}
-                onChange={(e) =>
-                  patchFilters({ pageFrom: e.target.value === '' ? null : Math.max(1, Number(e.target.value)) })
-                }
-                aria-label="Filter from page"
-              />
-              <span>–</span>
-              <input
-                type="number"
-                min={1}
-                placeholder="to"
-                value={annotationFilters.pageTo ?? ''}
-                onChange={(e) =>
-                  patchFilters({ pageTo: e.target.value === '' ? null : Math.max(1, Number(e.target.value)) })
-                }
-                aria-label="Filter to page"
-              />
-            </div>
-            <div className="filter-row filter-status">
-              <select
-                value={annotationFilters.noteStatus}
-                onChange={(e) => patchFilters({ noteStatus: e.target.value as AnnotationFilters['noteStatus'] })}
-                aria-label="Filter by note status"
+              <button
+                type="button"
+                className={`button micro${advancedFiltersOpen ? ' active' : ''}`}
+                aria-expanded={advancedFiltersOpen}
+                onClick={() => setAdvancedFiltersOpen((open) => !open)}
               >
-                <option value="all">Any note status</option>
-                <option value="linked">Linked to a note</option>
-                <option value="not-linked">Not linked to a note</option>
-              </select>
-              <select
-                value={annotationFilters.rememberStatus}
-                onChange={(e) => patchFilters({ rememberStatus: e.target.value as AnnotationFilters['rememberStatus'] })}
-                aria-label="Filter by Remember status"
-              >
-                <option value="all">Any Remember status</option>
-                <option value="remembered">Remembered</option>
-                <option value="not-remembered">Not remembered</option>
-              </select>
+                Filters{(() => {
+                  const count =
+                    annotationFilters.types.length +
+                    annotationFilters.paletteKeys.length +
+                    annotationFilters.tags.length +
+                    (annotationFilters.pageFrom !== null ? 1 : 0) +
+                    (annotationFilters.pageTo !== null ? 1 : 0) +
+                    (annotationFilters.noteStatus !== 'all' ? 1 : 0) +
+                    (annotationFilters.rememberStatus !== 'all' ? 1 : 0);
+                  return count > 0 ? ` (${count})` : '';
+                })()}
+              </button>
             </div>
+            {advancedFiltersOpen && (
+              <>
+                <div className="filter-chip-row" role="group" aria-label="Filter by annotation type">
+                  {ANNOTATION_TYPES.map((type) => {
+                    const on = annotationFilters.types.includes(type);
+                    const count = typeCounts[type] ?? 0;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        className={`filter-chip${on ? ' on' : ''}`}
+                        aria-pressed={on}
+                        onClick={() =>
+                          patchFilters({
+                            types: on
+                              ? annotationFilters.types.filter((t) => t !== type)
+                              : [...annotationFilters.types, type],
+                          })
+                        }
+                      >
+                        {type} {count}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="filter-chip-row" role="group" aria-label="Filter by colour label">
+                  {props.palette.map((entry) => {
+                    const on = annotationFilters.paletteKeys.includes(entry.key);
+                    const count = paletteCounts[entry.key] ?? 0;
+                    return (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        className={`filter-chip${on ? ' on' : ''}`}
+                        aria-pressed={on}
+                        title={entry.label}
+                        onClick={() =>
+                          patchFilters({
+                            paletteKeys: on
+                              ? annotationFilters.paletteKeys.filter((k) => k !== entry.key)
+                              : [...annotationFilters.paletteKeys, entry.key],
+                          })
+                        }
+                      >
+                        <i className="annotation-swatch" style={{ background: entry.color }} />
+                        {entry.label} {count}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="filter-row">
+                  <input
+                    className="filter-tags"
+                    type="text"
+                    placeholder="Tags: claim, chapter-3"
+                    value={annotationFilters.tags.join(', ')}
+                    onChange={(e) => patchFilters({ tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) })}
+                    aria-label="Filter by tags (comma separated)"
+                  />
+                </div>
+                <div className="filter-row filter-pages">
+                  <span>Pages</span>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="from"
+                    value={annotationFilters.pageFrom ?? ''}
+                    onChange={(e) =>
+                      patchFilters({ pageFrom: e.target.value === '' ? null : Math.max(1, Number(e.target.value)) })
+                    }
+                    aria-label="Filter from page"
+                  />
+                  <span>–</span>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="to"
+                    value={annotationFilters.pageTo ?? ''}
+                    onChange={(e) =>
+                      patchFilters({ pageTo: e.target.value === '' ? null : Math.max(1, Number(e.target.value)) })
+                    }
+                    aria-label="Filter to page"
+                  />
+                </div>
+                <div className="filter-row filter-status">
+                  <select
+                    value={annotationFilters.noteStatus}
+                    onChange={(e) => patchFilters({ noteStatus: e.target.value as AnnotationFilters['noteStatus'] })}
+                    aria-label="Filter by note status"
+                  >
+                    <option value="all">Any note status</option>
+                    <option value="linked">Linked to a note</option>
+                    <option value="not-linked">Not linked to a note</option>
+                  </select>
+                  <select
+                    value={annotationFilters.rememberStatus}
+                    onChange={(e) => patchFilters({ rememberStatus: e.target.value as AnnotationFilters['rememberStatus'] })}
+                    aria-label="Filter by Remember status"
+                  >
+                    <option value="all">Any Remember status</option>
+                    <option value="remembered">Remembered</option>
+                    <option value="not-remembered">Not remembered</option>
+                  </select>
+                </div>
+              </>
+            )}
             {filtersActive && (
               <button
                 type="button"
@@ -3980,15 +4039,6 @@ export function RightPane(props: ReaderProps) {
                 </small>
               </div>
             )}
-
-          <button
-            className="wide-action"
-            onClick={() => props.activeAnnotation && props.onRememberAnnotation?.(props.activeAnnotation)}
-            disabled={!props.activeAnnotation}
-            title={!props.activeAnnotation ? 'Select a passage and annotate it first' : 'Draft a retrieval review prompt (R4 milestone)'}
-          >
-            <Glyph name="bookmark" /> Remember selected evidence
-          </button>
         </div>
       )}
       {props.rightTab === "note" && <div className="document-note-workspace">
@@ -4008,21 +4058,6 @@ export function RightPane(props: ReaderProps) {
                 >
                   {noteDrawerMode === 'edit' ? 'Preview' : 'Edit'}
                 </button>
-                {props.onOpenNoteInKnowledge && (
-                  <button
-                    type="button"
-                    className="button micro"
-                    onClick={async () => {
-                      const ok = await handleFlushSave();
-                      if (ok && selectedNoteRef.current) {
-                        props.onOpenNoteInKnowledge?.(selectedNoteRef.current.id);
-                      }
-                    }}
-                    title="Open in full 3-pane Knowledge view"
-                  >
-                    Open full
-                  </button>
-                )}
                 <button
                   type="button"
                   aria-label="Close note detail"
@@ -4184,9 +4219,13 @@ export function ReviewView({
 
   const applyControl = async (prompt: ReviewPromptRecord, action: Parameters<typeof applyQueueControl>[1]) => {
     setQueueMenuPromptId(null);
-    const updated = applyQueueControl(prompt, action);
     try {
-      await updateReviewPrompt(updated);
+      if (action.type === 'reschedule') {
+        await rescheduleReviewPrompt(prompt.id, action.dueAt, session.current?.clozeIndex);
+      } else {
+        const updated = applyQueueControl(prompt, action);
+        await updateReviewPrompt(updated);
+      }
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update prompt.');
@@ -4200,16 +4239,6 @@ export function ReviewView({
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, [session.current?.startedAt]);
-
-  const pauseCurrent = async () => {
-    if (!session.current) return;
-    try {
-      await updateReviewPrompt({ ...session.current.prompt, paused_at: new Date().toISOString() });
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to pause prompt.');
-    }
-  };
 
   const endSession = () => {
     clearActiveReviewSession();
@@ -4662,6 +4691,12 @@ export function ReviewView({
       if (isRatingInFlightRef.current) return;
       if (!session.current) return;
 
+      if (event.key === 'Escape' && queueMenuPromptId !== null) {
+        event.preventDefault();
+        setQueueMenuPromptId(null);
+        return;
+      }
+
       if (event.key === ' ' || event.code === 'Space') {
         if (!session.current.revealed) {
           event.preventDefault();
@@ -4698,7 +4733,18 @@ export function ReviewView({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [session, repairPrompt, editingPrompt, sourceContext, onNavigateToAnnotation, onNavigateToNote, canUndo, isRatingInFlight]);
+  }, [session, repairPrompt, editingPrompt, sourceContext, onNavigateToAnnotation, onNavigateToNote, canUndo, isRatingInFlight, queueMenuPromptId]);
+
+  useEffect(() => {
+    if (queueMenuPromptId === null) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && target.closest('.queue-controls-anchor')) return;
+      setQueueMenuPromptId(null);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    return () => window.removeEventListener('mousedown', handlePointerDown);
+  }, [queueMenuPromptId]);
 
 
   const isCloze = currentPrompt?.prompt_type === 'cloze';
@@ -4728,37 +4774,47 @@ export function ReviewView({
 
   return (
     <section className="review-view">
+      <div className="review-header-row">
+        <div>
+          <span className="eyebrow">{queueStats.due_count} due · {queueStats.adopted_count} adopted · {queueStats.paused_count} paused</span>
+          <h1>Review</h1>
+        </div>
+        <button className="button compact" onClick={() => void toggleHistory()} aria-expanded={historyOpen}>
+          {historyOpen ? 'Hide review history' : 'Show review history'}
+        </button>
+      </div>
+      <div className="destination-rule" />
+
       {(session.current || canUndo) && !reviewPreferences?.queuePaused && (
         <div className="review-session-toolbar">
-          <strong>Review</strong>
-          {session.current && (
-            <span>Card {session.currentIndex + 1} of {session.queue.length} · budget {reviewPreferences?.dailyCardLimit ?? 50}/day · {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')} elapsed</span>
-          )}
-          <button
-            type="button"
-            className="button compact"
-            onClick={() => void undoLastReview()}
-            disabled={!canUndo || isRatingInFlight}
-            title="Undo last review rating (Ctrl+Z)"
-          >
-            Undo (Ctrl+Z)
-          </button>
-          {session.current && (
-            <>
-              <button className="button compact" onClick={() => void pauseCurrent()} disabled={isRatingInFlight}>Pause this prompt</button>
-              <button className="button compact" onClick={() => setEditingPrompt(session.current!.prompt)} disabled={isRatingInFlight}>Edit prompt</button>
-            </>
-          )}
-          <button className="button compact" onClick={endSession} disabled={isRatingInFlight}>End session</button>
+          <div className="review-session-meta">
+            {session.current && (
+              <span>
+                Card {session.currentIndex + 1} of {session.queue.length} · budget {reviewPreferences?.dailyCardLimit ?? 50}/day · {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')} elapsed
+              </span>
+            )}
+          </div>
+          <div className="review-session-actions">
+            <button
+              type="button"
+              className="button compact"
+              onClick={() => void undoLastReview()}
+              disabled={!canUndo || isRatingInFlight}
+              title="Undo last review rating (Ctrl+Z)"
+            >
+              Undo (Ctrl+Z)
+            </button>
+            {session.current && (
+              <button className="button compact" onClick={() => setEditingPrompt(session.current!.prompt)} disabled={isRatingInFlight}>
+                Edit prompt
+              </button>
+            )}
+            <button className="button compact" onClick={endSession} disabled={isRatingInFlight}>
+              End session
+            </button>
+          </div>
         </div>
       )}
-      <span className="eyebrow">{queueStats.due_count} due · {queueStats.adopted_count} adopted · {queueStats.paused_count} paused</span>
-      <h1>Review before you reveal.</h1>
-      <p className="review-preamble">You decide the outcome. The source is the feedback authority.</p>
-      <div className="destination-rule" />
-      <button className="button compact" onClick={() => void toggleHistory()} aria-expanded={historyOpen}>
-        {historyOpen ? 'Hide review history' : 'Show review history'}
-      </button>
       {historyOpen && (
         historyLoading ? (
           <EmptyState viewType="annotations" customTitle="Loading history" customDescription="Reading recent review events." />
@@ -4803,19 +4859,7 @@ export function ReviewView({
       <PromptEditorModal isOpen={editingPrompt !== null} initialPrompt={editingPrompt} onClose={() => setEditingPrompt(null)} onSaved={() => void reload()} />
 
       {reviewPreferences?.queuePaused === true ? (
-        <div
-          className="review-paused-banner"
-          role="alert"
-          style={{
-            maxWidth: '540px',
-            margin: '24px auto',
-            padding: '16px',
-            background: 'var(--surface-color, #fff)',
-            border: '1px solid var(--border-color, #e0e0e0)',
-            borderRadius: '8px',
-            textAlign: 'center',
-          }}
-        >
+        <div className="review-paused-banner" role="alert">
           <p style={{ margin: '0 0 12px 0' }}>
             Review queue is paused. You can resume it in Settings &gt; Review.
           </p>
@@ -4826,19 +4870,7 @@ export function ReviewView({
           )}
         </div>
       ) : dailyLimitReached && session.step !== 'complete' ? (
-        <div
-          className="review-limit-reached-banner"
-          role="status"
-          style={{
-            maxWidth: '540px',
-            margin: '24px auto',
-            padding: '16px',
-            background: 'var(--surface-color, #fff)',
-            border: '1px solid var(--border-color, #e0e0e0)',
-            borderRadius: '8px',
-            textAlign: 'center',
-          }}
-        >
+        <div className="review-limit-reached-banner" role="status">
           <p style={{ margin: '0 0 12px 0' }}>
             Daily review budget reached ({completedToday} ratings, {Math.floor(reviewedTodayMs / 60_000)} minutes today). Take a break or adjust your limit in Settings.
           </p>
@@ -4857,18 +4889,19 @@ export function ReviewView({
             customTitle="Review complete"
             customDescription={dailyLimitReached ? 'Daily review budget reached. Remaining cards stay due; your ratings were saved locally.' : 'All due prompts in this session have been rated. The next due dates were saved locally.'}
           />
-          <section className="review-synthesis-section" style={{ maxWidth: '540px', margin: '16px auto', padding: '16px', background: 'var(--surface-color, #fff)', border: '1px solid var(--border-color, #e0e0e0)', borderRadius: '8px' }}>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '1.1rem' }}>What changed in your understanding?</h3>
+          <section className="review-synthesis-section">
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '15px' }}>What changed in your understanding?</h3>
             <textarea
               aria-label="What changed in your understanding?"
               value={synthesisText}
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setSynthesisText(e.target.value)}
               placeholder="Synthesize what you learned or how your mental model shifted..."
               rows={4}
-              style={{ width: '100%', boxSizing: 'border-box', marginBottom: '12px', padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color, #ccc)' }}
+              className="input-field textarea"
+              style={{ marginBottom: '12px' }}
             />
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
-              {synthesisSaved && <span style={{ marginRight: 'auto', fontSize: '0.85rem', color: 'green' }}>Saved to Concept Note!</span>}
+              {synthesisSaved && <span style={{ marginRight: 'auto', fontSize: '12px', color: 'var(--color-text)' }}>Saved to Concept Note.</span>}
               <button
                 type="button"
                 className="button primary"
@@ -4927,26 +4960,17 @@ export function ReviewView({
       ) : (
         <article className="review-card">
           {(reviewPreferences?.dailyTimeLimitMinutes ?? 15) > 0 && reviewedTodayMs / 1000 + elapsedSeconds >= (reviewPreferences?.dailyTimeLimitMinutes ?? 15) * 60 ? (
-            <div
-              className="review-time-limit-indicator"
-              role="status"
-              style={{
-                padding: '8px 12px',
-                marginBottom: '12px',
-                background: 'var(--warning-bg, #fff3cd)',
-                color: 'var(--warning-text, #856404)',
-                borderRadius: '4px',
-                fontSize: '0.9rem',
-                textAlign: 'center',
-              }}
-            >
+            <div className="review-time-limit-indicator" role="status">
               Daily review time reached. Finish this card, then take a break.
             </div>
           ) : null}
           <div className="review-card-header">
-            <span>Card {session.currentIndex + 1} of {session.queue.length}</span>
-            <span>{Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')} elapsed</span>
-            <div style={{ position: 'relative', display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <div className="review-card-progress">
+              <span>Card {session.currentIndex + 1} of {session.queue.length}</span>
+              <span>·</span>
+              <span>{Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')} elapsed</span>
+            </div>
+            <div className="queue-controls-anchor" style={{ position: 'relative', display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
                 className="button compact"
                 aria-haspopup="menu"
@@ -5067,6 +5091,7 @@ function SettingsView({
   updates,
   reviewPreferences,
   onUpdateReviewPreferences,
+  onBackupRestored,
 }: {
   appearance: AppearancePreferences;
   onUpdateAppearance: <K extends keyof AppearancePreferences>(
@@ -5078,6 +5103,7 @@ function SettingsView({
   updates: UpdateCenterModel;
   reviewPreferences: ReviewQueuePreferences;
   onUpdateReviewPreferences: (preferences: ReviewQueuePreferences) => void;
+  onBackupRestored?: () => Promise<void>;
 }) {
   const [settingTab, setSettingTab] = useState<'privacy' | 'updates' | 'shortcuts' | 'appearance' | 'annotations' | 'review' | 'export'>('privacy');
   const [exportOpen, setExportOpen] = useState(false);
@@ -5109,8 +5135,12 @@ function SettingsView({
   );
 
   const openDiagnostics = async () => {
-    setDiagnosticCounts(await invoke<typeof diagnosticCounts>('db_get_diagnostic_counts'));
-    setDiagnosticsOpen(true);
+    try {
+      setDiagnosticCounts(await invoke<typeof diagnosticCounts>('db_get_diagnostic_counts'));
+      setDiagnosticsOpen(true);
+    } catch (error) {
+      setExportStatus(`Could not load diagnostics: ${error instanceof Error ? error.message : String(error)}`);
+    }
   };
 
   const writeExport = async (format: ExportFormat, destination: string) => {
@@ -5130,32 +5160,46 @@ function SettingsView({
 
   const runExport = async (format: ExportFormat, destination: string) => {
     if (!destination) throw new Error('Choose an explicit destination first.');
-    let snapshot: DestinationSnapshot | null = null;
-    try {
-      snapshot = await checkDestination(destination);
-    } catch {
-      snapshot = null; // Backend unavailable (dev preview): proceed as before.
-    }
-    if (snapshot) {
-      const decision = resolveDestinationSafety({
-        path: snapshot.path,
-        exists: snapshot.exists,
-        currentSha256: (snapshot as { current_sha256?: string | null }).current_sha256 ?? snapshot.currentSha256 ?? null,
-      });
-      if (decision.action === 'confirm_overwrite') {
-        setExportConflict({ format, destination, diffPreview: decision.diffPreview });
-        return;
-      }
-      if (decision.action === 'rename_copy') {
-        destination = decision.suggestedPath;
-      }
+    const decision = resolveDestinationSafety(await checkDestination(destination));
+    if (decision.action === 'confirm_overwrite') {
+      setExportConflict({ format, destination, diffPreview: decision.diffPreview });
+      return;
     }
     await writeExport(format, destination);
   };
 
+  const resolveConflict = async (copyPath?: string) => {
+    if (!exportConflict) return;
+    const { format, destination } = exportConflict;
+    setExportConflict(null);
+    try {
+      if (copyPath) await runExport(format, copyPath);
+      else await writeExport(format, destination);
+    } catch (error) {
+      setExportStatus(`Export failed: ${String(error)}`);
+    }
+  };
+
+  const settingsTabs = ['privacy', 'updates', 'shortcuts', 'appearance', 'annotations', 'review', 'export'] as const;
+  const handleSettingsTabKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const idx = settingsTabs.indexOf(settingTab);
+    if (idx < 0) return;
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIdx = (idx + 1) % settingsTabs.length;
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIdx = (idx - 1 + settingsTabs.length) % settingsTabs.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = settingsTabs.length - 1;
+    if (nextIdx !== null) {
+      event.preventDefault();
+      const nextTab = settingsTabs[nextIdx];
+      setSettingTab(nextTab);
+      document.getElementById(`tab-${nextTab}`)?.focus();
+    }
+  };
+
   return (
     <section className="settings-view">
-      <aside role="tablist" aria-label="Settings sections">
+      <aside role="tablist" aria-label="Settings sections" aria-orientation="vertical" onKeyDown={handleSettingsTabKeyDown}>
         <button
           type="button"
           role="tab"
@@ -5250,12 +5294,11 @@ function SettingsView({
           />
         ) : settingTab === 'export' ? (
           <div>
-            <span className="eyebrow">Portable, local output</span>
             <h1>Export and restore</h1>
             <p>Create readable packages or a complete backup containing evidence and area-capture files.</p>
             <div className="destination-rule" />
             <div className="setting-state">
-              <div><b>Export</b><p>Write Markdown, a JSON backup, or review CSV/TSV through the native destination picker. Annotated PDF copy is shown but awaits its native writer.</p></div>
+              <div><b>Export</b><p>Choose a Markdown package, JSON backup, or CSV or TSV review table.</p></div>
               <button className="wide-action primary" onClick={() => setExportOpen(true)}>Export...</button>
             </div>
             <div className="setting-state">
@@ -5284,37 +5327,23 @@ function SettingsView({
             />
             <RestoreBackupModal isOpen={restoreOpen} backupJson={backupJson} onClose={() => setRestoreOpen(false)} onRestore={async () => {
               await invoke('db_restore_from_backup', { backupJson });
-              setExportStatus('Restore completed. Reopen the destination views to refresh restored records.');
+              await onBackupRestored?.();
+              setExportStatus('Restore completed and live library state refreshed.');
             }} />
             <DestinationConflictModal
               isOpen={Boolean(exportConflict)}
               path={exportConflict?.destination ?? ''}
               diffPreview={exportConflict?.diffPreview ?? ''}
-              onOverwrite={async () => {
-                const conflict = exportConflict;
-                setExportConflict(null);
-                if (conflict) await writeExport(conflict.format, conflict.destination);
-              }}
-              onRename={async (path) => {
-                const conflict = exportConflict;
-                setExportConflict(null);
-                if (conflict) await writeExport(conflict.format, suggestCopyPath(path));
-              }}
+              onOverwrite={() => void resolveConflict()}
+              onRename={(path) => void resolveConflict(path)}
               onCancel={() => setExportConflict(null)}
             />
           </div>
         ) : (
           <>
-            <span className="eyebrow">Your local boundary</span>
             <h1>Privacy</h1>
-            <p>Mereth's v1 reading, annotation, notes, review, search, and export workflows run locally without an account or model runtime.</p>
-            <div className="destination-rule" />
-            <div className="setting-state">
-              <div>
-                <b>Local-first workspace</b>
-                <p>Mereth does not require a hosted service for the v1 product loop. Future optional AI work is deferred and is not exposed as a nonfunctional control.</p>
-              </div>
-            </div>
+            <p>Your library, notes and review history stay on this device. You can read and search offline without an account.</p>
+            <p>Manage optional update checks in Updates.</p>
           </>
         )}
       </article>

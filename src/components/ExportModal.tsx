@@ -62,17 +62,16 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination }: 
   return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
     <div ref={trapRef} className="modal" style={{ width: 'min(560px, 100%)' }}>
       <button className="modal-close" type="button" onClick={onClose} aria-label="Close export dialog">x</button>
-      <span className="eyebrow">FR-14 · portable output</span>
       <h2 id="export-modal-title">Export your work</h2>
-      <p>Choose a readable package, review table, or versioned local backup. The native picker makes the destination explicit; existing files are not silently replaced.</p>
+      <p>Choose a format and where to save it.</p>
       <div role="radiogroup" aria-label="Export format">
-        {EXPORT_DEFINITIONS.map((option) => <label key={option.format} className={`import-choice ${format === option.format ? 'selected' : ''}`}>
-          <input type="radio" checked={format === option.format} onChange={() => { setFormat(option.format); setDestination(''); setError(null); setStage('idle'); }} />
-          <span><b>{option.label}</b><small>{option.description}{option.capability !== 'ready' ? ' Native writer connection pending.' : ''}</small></span>
+        {EXPORT_DEFINITIONS.filter(option => option.capability === 'ready').map((option) => <label key={option.format} className={`import-choice ${format === option.format ? 'selected' : ''}`}>
+          <input type="radio" name="export-format" disabled={busy} checked={format === option.format} onChange={() => { setFormat(option.format); setDestination(''); setError(null); setStage('idle'); }} />
+          <span><b>{option.label}</b><small>{option.description}</small></span>
         </label>)}
       </div>
       <div className="field-label">
-        <span>Native destination</span>
+        <span>Destination</span>
         <div className="modal-actions">
           <button className="button" type="button" onClick={() => void chooseDestination()} disabled={busy || Boolean(unavailableMessage)}>{destination ? 'Choose another…' : definition.destinationKind === 'directory' ? 'Choose folder…' : 'Choose file…'}</button>
           {destination && <span role="status" aria-live="polite">{destination}</span>}
@@ -80,7 +79,7 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination }: 
       </div>
       {unavailableMessage && <div className="banner" role="status">{unavailableMessage}</div>}
       {stage !== 'idle' && stage !== 'completed' && <p role="status" aria-live="polite">{exportProgressFor(stage).message}</p>}
-      <p className="form-help">The current native commands do not report cancellable or atomic-commit progress to the frontend. Keep Mereth open until completion; a failed export is reported without claiming that recovery was completed.</p>
+      <p className="form-help">Keep Mereth open until the export finishes. Interrupted exports may leave incomplete files.</p>
       {error && <div className="banner" role="alert">{error}</div>}
       <div className="modal-actions"><button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" type="button" onClick={() => void submit()} disabled={busy || Boolean(unavailableMessage)}>{busy ? 'Preparing…' : unavailableMessage ? 'Native writer required' : 'Export'}</button></div>
     </div>

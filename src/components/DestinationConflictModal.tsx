@@ -28,7 +28,8 @@ export function DestinationConflictModal({
         <button className="modal-close" type="button" onClick={onCancel} aria-label="Close destination conflict">x</button>
         <span className="eyebrow">Export conflict</span>
         <h2 id="destination-conflict-title">{resilientState.title}</h2>
-        <p>{resilientState.description} Review the difference before replacing anything.</p>
+        <p>{resilientState.description}</p>
+        <strong>{path}</strong>
         <pre>{diffPreview}</pre>
         <div className="modal-actions">
           <button className="button" type="button" onClick={onCancel}>Cancel</button>

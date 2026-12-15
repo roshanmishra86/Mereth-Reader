@@ -13,6 +13,7 @@ use crate::db::review::{ReviewEvent, ReviewSchedule};
 use crate::db::versions::DocumentVersion;
 use crate::db::{Database, Document};
 use crate::export::markdown::record_export;
+use crate::export::write_file_atomic;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -457,12 +458,8 @@ pub fn create_json_backup(
     if let Some(dest_file) = destination_file {
         if !dest_file.trim().is_empty() {
             let dest_p = Path::new(dest_file);
-            if let Some(parent) = dest_p.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-
             let backup_json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
-            fs::write(dest_p, format!("{backup_json}\n"))
+            write_file_atomic(dest_p, format!("{backup_json}\n").as_bytes())
                 .map_err(|e| format!("Failed to write JSON backup: {e}"))?;
 
             let total_items = (backup.documents.len()

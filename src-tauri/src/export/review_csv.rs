@@ -4,7 +4,7 @@
 
 use crate::db::Database;
 use crate::export::markdown::record_export;
-use std::fs;
+use crate::export::write_file_atomic;
 use std::path::Path;
 
 /// Escapes a CSV / TSV field per RFC 4180 rules.
@@ -55,7 +55,15 @@ pub fn export_review_csv(
           COALESCE(s.last_reviewed_at, ''),
           COALESCE(s.last_outcome, ''),
           p.created_at,
-          p.provenance
+          p.provenance,
+          COALESCE(p.annotation_id, ''),
+          COALESCE(p.note_id, ''),
+          COALESCE(
+            (SELECT e.user_response FROM review_events e
+             WHERE e.prompt_id = p.id
+             ORDER BY e.reviewed_at DESC, e.rowid DESC LIMIT 1),
+            ''
+          )
          FROM review_prompts p
          LEFT JOIN review_schedule s ON p.id = s.prompt_id
          ORDER BY p.created_at ASC",
@@ -79,6 +87,9 @@ pub fn export_review_csv(
                 let last_outcome: String = row.get(12)?;
                 let created_at: String = row.get(13)?;
                 let provenance: String = row.get(14)?;
+                let annotation_id: String = row.get(15)?;
+                let note_id: String = row.get(16)?;
+                let latest_user_response: String = row.get(17)?;
 
                 Ok(vec![
                     id,
@@ -96,6 +107,9 @@ pub fn export_review_csv(
                     last_outcome,
                     created_at,
                     provenance,
+                    annotation_id,
+                    note_id,
+                    latest_user_response,
                 ])
             })
             .map_err(|e| e.to_string())?;
@@ -123,6 +137,9 @@ pub fn export_review_csv(
         "last_outcome",
         "created_at",
         "provenance",
+        "annotation_id",
+        "note_id",
+        "latest_user_response",
     ];
 
     let mut csv_output = headers
@@ -144,11 +161,8 @@ pub fn export_review_csv(
     }
 
     let dest_p = Path::new(destination_file);
-    if let Some(parent) = dest_p.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-
-    fs::write(dest_p, csv_output).map_err(|e| format!("Failed to write CSV export: {e}"))?;
+    write_file_atomic(dest_p, csv_output.as_bytes())
+        .map_err(|e| format!("Failed to write CSV export: {e}"))?;
 
     let export_kind = if delim_char == '\t' {
         "review_tsv"

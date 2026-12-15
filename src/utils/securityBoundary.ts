@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+export { interceptExternalLink, type ExternalLinkDecision } from './externalLinkPolicy';
 
 export interface PdfSecurityOptions {
   disableScripting: boolean;
@@ -9,12 +10,6 @@ export interface SecurityScanResult {
   isSafe: boolean;
   blockedActions: string[];
   rejectedReason: string | null;
-}
-
-export interface ExternalLinkDecision {
-  allow: boolean;
-  sanitizedUrl: string | null;
-  reason: string;
 }
 
 export interface CapabilityAuditResult {
@@ -41,6 +36,7 @@ export const ALLOWED_TAURI_PERMISSIONS = [
   // Main-window close handler saves pending drafts before destroying the window.
   'core:window:allow-destroy',
   'dialog:allow-open',
+  'dialog:allow-save',
   'updater:allow-check',
   'updater:allow-download',
   'updater:allow-install',
@@ -91,46 +87,6 @@ export function scanPdfActions(pdfRawContent: string): SecurityScanResult {
       ? null
       : `Hostile action(s) detected and blocked: ${blockedActions.join(', ')}`,
   };
-}
-
-/**
- * Intercepts external link navigation requests. Only permits http/https protocols;
- * blocks file://, javascript:, cmd:, shell execution, etc.
- */
-export function interceptExternalLink(rawUrl: string): ExternalLinkDecision {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return {
-      allow: false,
-      sanitizedUrl: null,
-      reason: 'URL is empty',
-    };
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-    const protocol = parsed.protocol.toLowerCase();
-
-    if (protocol === 'http:' || protocol === 'https:') {
-      return {
-        allow: true,
-        sanitizedUrl: parsed.toString(),
-        reason: 'Safe web protocol permitted',
-      };
-    }
-
-    return {
-      allow: false,
-      sanitizedUrl: null,
-      reason: `Blocked unsafe protocol '${protocol}'`,
-    };
-  } catch {
-    return {
-      allow: false,
-      sanitizedUrl: null,
-      reason: 'Malformed URL structure',
-    };
-  }
 }
 
 /**

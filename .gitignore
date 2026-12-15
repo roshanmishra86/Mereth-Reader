@@ -10,3 +10,5 @@ mock-up/
 public/pdfjs/
 .playwright-mcp/
 docs/design/
+skills-lock.json
+brag-output/

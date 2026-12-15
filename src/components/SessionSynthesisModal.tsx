@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AnnotationRecord } from '../utils/annotationTypes';
 import {
   buildSynthesisNoteMarkdown,
@@ -24,6 +24,13 @@ export function SessionSynthesisModal({
 }: SessionSynthesisModalProps) {
   const [state, setState] = useState(() => createSessionSynthesisState());
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setState(createSessionSynthesisState());
+      setIsSaving(false);
+    }
+  }, [isOpen]);
   const trapRef = useFocusTrap<HTMLElement>({ isOpen, onClose });
   if (!isOpen) return null;
 

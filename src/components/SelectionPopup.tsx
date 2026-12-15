@@ -92,7 +92,7 @@ export function SelectionPopup(props: SelectionPopupProps) {
         <textarea
           value={comment}
           onChange={(e) => onCommentChange(e.target.value)}
-          placeholder="Your words stay separate from the quote (FR-9.5)"
+          placeholder="Your words stay separate from the quote"
           aria-label="Annotation comment"
           disabled={busy}
         />

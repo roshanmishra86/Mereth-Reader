@@ -7,16 +7,15 @@ to remain on the device; Mereth has no account or cloud-service dependency.
 
 ## Current status
 
-**Pre-release software. Do not rely on it as the sole copy of important
-research.** The repository contains an implemented reader, SQLite persistence,
-annotations, notes, review, import/recovery flows, and Markdown/JSON export
-paths. Those source-level capabilities are not a release validation result.
+**v0.1.5 is published for personal use; production readiness is not established.**
+Source audits find implemented reader, notes, review, and export paths, but that
+does not establish complete or safe packaged workflows. Keep independent copies
+of important research data.
 
-The current release gate has not been satisfied. In particular, this project
-does not yet have recorded evidence for the complete installed Windows journey,
-clean-profile restore, Windows path/activation matrix, accessibility and display
-scaling checks, performance measurements, or a signed installer. The precise
-evidence boundary and known limitations are in [RELEASE_STATUS.md](RELEASE_STATUS.md).
+The full installed Windows journey, clean-profile restore, Windows activation
+matrix, accessibility/display scaling, and performance gates remain
+unestablished. Export safety also has known gaps. See [current status](docs/STATUS.md)
+and the date-bound evidence in [RELEASE_STATUS.md](RELEASE_STATUS.md).
 
 ## Scope
 
@@ -59,10 +58,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 
 The repository defines a Linux quality workflow for the build, frontend tests,
 Rust check, and Rust unit tests. A separate workflow builds an NSIS installer
-and uploads it to a draft GitHub Release when a version tag such as `v0.1.4` is
-pushed. The tag must match the version in `src-tauri/tauri.conf.json`.
-Configuration is not proof of a successful run or installer behavior; verify
-the workflow run and downloaded installer for each release.
+for a matching version tag. Interim validation on 2026-10-06 reports frontend
+build, Rust formatting, 102 Rust library tests, and installer configuration
+validation passed; the frontend suite was incomplete and `cargo check` was
+interrupted. Windows runtime was not tested. See [current status](docs/STATUS.md)
+for exact outcomes and evidence boundaries.
 
 ## Packaging
 
@@ -75,11 +75,12 @@ installation and a PDF file association. The installer is unsigned unless and
 until a signing process is added and verified; expect Windows trust warnings for
 an unsigned pre-release build.
 
-To publish the configured version after its commit is on `master`:
+For a future release, use a new version matching `src-tauri/tauri.conf.json`
+after its commit is on `master`:
 
 ```bash
-git tag v0.1.4
-git push origin v0.1.4
+git tag vX.Y.Z
+git push origin vX.Y.Z
 ```
 
 The tag push starts the Windows release workflow. After it succeeds, download
@@ -93,9 +94,11 @@ for every later release; do not move or reuse published tags.
 - [reader-prd.md](reader-prd.md) — product requirements
 - [PRODUCT.md](PRODUCT.md) — durable product context
 - [DESIGN.md](DESIGN.md) — visual design authority
-- [planned-task-list.md](planned-task-list.md) — implementation tasks and their evidence
-- [PENDING_IMPLEMENTATION_PLAN.md](PENDING_IMPLEMENTATION_PLAN.md) — current recovery and release plan
+- [docs/STATUS.md](docs/STATUS.md) — current implementation and validation status
+- [docs/PLAN.md](docs/PLAN.md) — active unresolved documentation-derived work
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — user workflows and current limitations
 - [RELEASE_STATUS.md](RELEASE_STATUS.md) — release evidence and known limitations
+- [docs/archive/README.md](docs/archive/README.md) — archived plans and manifest
 
 Node-only restart durability probe: `node scripts/r3r4_durable_recovery_probe.mjs`. It uses two child
 processes running the production autosave coordinator with an atomic rename + fsync file store. It

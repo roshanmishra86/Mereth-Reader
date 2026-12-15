@@ -1,5 +1,5 @@
 import { Icon } from './icons';
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { DocumentRecord } from '../utils/pdfImport';
 import {
   CollectionItem,
@@ -29,6 +29,7 @@ interface LibraryViewProps {
   onUpdateDocument: (doc: DocumentRecord) => void;
   onUpdateCollections: (collections: CollectionItem[]) => void;
   onRestoreDocument: (docId: string) => void;
+  onRemoveDocument: (docId: string) => void;
   onPurgeDocument: (doc: DocumentRecord, keepNotes: boolean) => Promise<void>;
 }
 
@@ -46,6 +47,7 @@ export function LibraryView({
   onUpdateDocument,
   onUpdateCollections,
   onRestoreDocument,
+  onRemoveDocument,
   onPurgeDocument,
 }: LibraryViewProps) {
   const [filterCategory, setFilterCategory] = useState<LibraryFilterCategory>('all');
@@ -96,12 +98,12 @@ export function LibraryView({
       {/* Left Organization Sidebar (FR-7.5) */}
       <aside className="library-sidebar">
         <div className="sidebar-section">
-          <h4>LIBRARY & FILTERS</h4>
+          <h4>Library</h4>
           <button
             className={`sidebar-nav-item ${filterCategory === 'all' ? 'active' : ''}`}
             onClick={() => handleSelectCategory('all')}
           >
-            <span>📚 All Documents</span>
+            <span>All documents</span>
             <span className="badge">{documents.filter((d) => !d.is_archived).length}</span>
           </button>
 
@@ -109,7 +111,7 @@ export function LibraryView({
             className={`sidebar-nav-item ${filterCategory === 'favourites' ? 'active' : ''}`}
             onClick={() => handleSelectCategory('favourites')}
           >
-            <span>⭐ Favourites</span>
+            <span>Favourites</span>
             <span className="badge">{documents.filter((d) => d.is_favourite && !d.is_archived).length}</span>
           </button>
 
@@ -117,7 +119,7 @@ export function LibraryView({
             className={`sidebar-nav-item ${filterCategory === 'recents' ? 'active' : ''}`}
             onClick={() => handleSelectCategory('recents')}
           >
-            <span>🕒 Recents</span>
+            <span>Recents</span>
             <span className="badge">{documents.filter((d) => d.last_opened_at && !d.is_archived).length}</span>
           </button>
 
@@ -125,12 +127,12 @@ export function LibraryView({
             className={`sidebar-nav-item ${filterCategory === 'archive' ? 'active' : ''}`}
             onClick={() => handleSelectCategory('archive')}
           >
-            <span>📦 Archive</span>
+            <span>Archive</span>
             <span className="badge">{documents.filter((d) => d.is_archived).length}</span>
           </button>
 
           <button className={`sidebar-nav-item ${filterCategory === 'recently_removed' ? 'active' : ''}`} onClick={() => handleSelectCategory('recently_removed')}>
-            <span>🗑 Recently Removed</span>
+            <span>Recently Removed</span>
             <span className="badge">{removedDocuments.length}</span>
           </button>
         </div>
@@ -159,7 +161,7 @@ export function LibraryView({
                 className={`sidebar-nav-item ${filterCategory === 'collection' && selectedCollection === col.name ? 'active' : ''}`}
                 onClick={() => handleSelectCollection(col.name)}
               >
-                <span>📁 {col.name}</span>
+                <span>{col.name}</span>
                 <span className="badge">
                   {documents.filter((d) => !d.is_archived && d.collections?.includes(col.name)).length}
                 </span>
@@ -204,34 +206,34 @@ export function LibraryView({
         <header className="library-header">
           <div className="header-left">
             <h2>
-              {filterCategory === 'all' && 'All Documents'}
-              {filterCategory === 'favourites' && '⭐ Favourite Documents'}
-              {filterCategory === 'recents' && '🕒 Recently Opened'}
-              {filterCategory === 'archive' && '📦 Archived Documents'}
-              {filterCategory === 'recently_removed' && '🗑 Recently Removed'}
-              {filterCategory === 'collection' && `📁 Collection: ${selectedCollection ?? ''}`}
+              {filterCategory === 'all' && 'All documents'}
+              {filterCategory === 'favourites' && 'Favourite documents'}
+              {filterCategory === 'recents' && 'Recently opened'}
+              {filterCategory === 'archive' && 'Archived documents'}
+              {filterCategory === 'recently_removed' && 'Recently removed'}
+              {filterCategory === 'collection' && `Collection: ${selectedCollection ?? ''}`}
               {filterCategory === 'tag' && `# Tag: ${selectedTag ?? ''}`}
             </h2>
-            <span className="dimmed micro">Showing {filteredDocs.length} of {allRecords.length} records</span>
+            <span className="dimmed micro">{filteredDocs.length} {filteredDocs.length === 1 ? 'document' : 'documents'}</span>
           </div>
 
           <div className="header-actions">
+            {(documents.length > 0 || removedDocuments.length > 0) && <>
             <div className="search-box">
-              <span className="search-icon">🔍</span>
               <input
                 type="text"
                 className="input-field search-input"
-                placeholder="Search title, author, tags..."
+                aria-label="Search library" placeholder="Search library"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
               {searchQuery && (
-                <button className="clear-search-btn" onClick={() => setSearchQuery('')}><Icon name="x" /></button>
+                <button aria-label="Clear search" className="clear-search-btn" onClick={() => setSearchQuery('')}><Icon name="x" /></button>
               )}
             </div>
 
             <div className="sort-controls">
-              <label className="dimmed micro" htmlFor="sort-by-select">Sort by:</label>
+              <label className="dimmed micro" htmlFor="sort-by-select">Sort by</label>
               <select
                 id="sort-by-select"
                 className="input-field select"
@@ -270,6 +272,7 @@ export function LibraryView({
               </button>
             </div>
 
+            </>}
             <button className="button secondary compact" onClick={onOpenJobQueue} title="Background jobs">
               <Icon name="settings" size={12} /> Jobs {activeJobsCount > 0 && <span className="badge running">{activeJobsCount}</span>}
             </button>
@@ -285,14 +288,15 @@ export function LibraryView({
 
         {/* Document Grid / List Container */}
         {filteredDocs.length === 0 ? (
-          documents.length === 0 ? (
-            <EmptyState viewType="library" onPrimaryAction={onOpenPdf} onSecondaryAction={onOpenImportModal} />
+          filterCategory === 'all' && documents.length === 0 ? (
+            <EmptyState viewType="library" />
           ) : (
             <EmptyState
               viewType="search"
               context={{ searchQuery }}
-              onPrimaryAction={() => setSearchQuery('')}
-              onSecondaryAction={onOpenImportModal}
+              customTitle={searchQuery ? 'No matching documents' : 'No documents here'}
+              customDescription={searchQuery ? 'Try another search or clear the search field.' : 'Choose another library filter to see more documents.'}
+              onPrimaryAction={searchQuery ? () => setSearchQuery('') : undefined}
             />
           )
         ) : (
@@ -300,7 +304,6 @@ export function LibraryView({
             {filteredDocs.map((doc) => (
               <div key={doc.id} className="document-card">
                 <div className="card-top-row">
-                  <span className="doc-type-icon">📄</span>
                   <div className="card-header-text">
                     <button
                       type="button"
@@ -314,26 +317,28 @@ export function LibraryView({
                     {doc.author && <span className="doc-author">{doc.author}</span>}
                   </div>
 
-                  <button
-                    className={`fav-star-button ${doc.is_favourite ? 'active' : ''}`}
-                    onClick={() => onToggleFavourite(doc.id, Boolean(doc.is_favourite))}
-                    title={doc.is_favourite ? 'Unmark favourite' : 'Mark as favourite'}
-                  >
-                    {doc.is_favourite ? '★' : '☆'}
-                  </button>
+                  {!doc.removed_at && (
+                    <button
+                      className={`fav-star-button ${doc.is_favourite ? 'active' : ''}`}
+                      onClick={() => onToggleFavourite(doc.id, Boolean(doc.is_favourite))}
+                      title={doc.is_favourite ? 'Unmark favourite' : 'Mark as favourite'}
+                    >
+                      {doc.is_favourite ? '★' : '☆'}
+                    </button>
+                  )}
                 </div>
 
                 <div className="card-meta-details">
-                  <span className="meta-item">{doc.page_count} pages</span>
+                  <span className="meta-item">{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'}</span>
                   {doc.doi && <span className="meta-item doi-tag">DOI: {doc.doi}</span>}
-                  <span className="meta-item ownership-tag">{doc.ownership_mode}</span>
+                  <span className="meta-item ownership-tag">{doc.ownership_mode === 'open_in_place' ? 'Linked file' : 'Library copy'}</span>
                 </div>
 
                 {/* Tags and Collections Badges */}
                 {((doc.tags && doc.tags.length > 0) || (doc.collections && doc.collections.length > 0)) && (
                   <div className="badges-row">
                     {doc.collections?.map((col) => (
-                      <span key={col} className="collection-badge">📁 {col}</span>
+                      <span key={col} className="collection-badge">{col}</span>
                     ))}
                     {doc.tags?.map((tag) => (
                       <span key={tag} className="tag-badge">#{tag}</span>
@@ -345,7 +350,7 @@ export function LibraryView({
                   <div className="card-action-buttons">
                     {doc.removed_at ? <>
                       <button className="button secondary micro" onClick={() => onRestoreDocument(doc.id)}>Restore</button>
-                      <button className="button primary micro" onClick={() => setRemovingDoc(doc)}>Permanently Delete</button>
+                      <button className="button danger micro" onClick={() => setRemovingDoc(doc)}>Permanently Delete</button>
                     </> : <>
                     <button
                       className="button secondary micro"
@@ -364,12 +369,12 @@ export function LibraryView({
                     </button>
 
                     <button
-                      className="button primary micro"
+                      className="button secondary micro"
                       onClick={() => onOpenDocument(doc)}
                     >
                       Read
                     </button>
-                    <button className="button secondary micro" onClick={() => setRemovingDoc(doc)}>
+                    <button className="button secondary micro" onClick={() => onRemoveDocument(doc.id)} title="Move to Recently Removed">
                       Remove
                     </button>
                     </>}

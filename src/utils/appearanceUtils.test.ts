@@ -155,7 +155,6 @@ describe('appearanceUtils', () => {
         { key: 'page_dimming', value: '40%' },
         { key: 'app_text_scale', value: '120%' },
         { key: 'reduced_motion', value: 'enabled' },
-        { key: 'calm_chrome', value: 'true' },
       ];
       const parsed = parseSettingsRows(rows);
       expect(parsed).toEqual({
@@ -163,7 +162,6 @@ describe('appearanceUtils', () => {
         pageDimming: '40%',
         appTextScale: '120%',
         reducedMotion: 'enabled',
-        calmChrome: true,
       });
     });
 
@@ -177,7 +175,6 @@ describe('appearanceUtils', () => {
       expect(serializeSettingValue('pageDimming', '40%')).toEqual({ key: 'page_dimming', value: '40%' });
       expect(serializeSettingValue('appTextScale', '120%')).toEqual({ key: 'app_text_scale', value: '120%' });
       expect(serializeSettingValue('reducedMotion', 'enabled')).toEqual({ key: 'reduced_motion', value: 'enabled' });
-      expect(serializeSettingValue('calmChrome', true)).toEqual({ key: 'calm_chrome', value: 'true' });
     });
   });
 });

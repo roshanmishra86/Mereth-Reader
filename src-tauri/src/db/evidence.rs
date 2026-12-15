@@ -352,6 +352,29 @@ impl Database {
         })
     }
 
+    /// Lists distinct annotation IDs linked to at least one non-trashed note via evidence_blocks.
+    pub fn get_linked_annotation_ids(&self, document_id: &str) -> Result<Vec<String>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT eb.annotation_id
+                 FROM evidence_blocks eb
+                 INNER JOIN notes n ON n.id = eb.note_id
+                 WHERE eb.document_id = ?1
+                   AND eb.annotation_id IS NOT NULL
+                   AND n.deleted_at IS NULL",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![document_id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row.map_err(|e| e.to_string())?);
+        }
+        Ok(ids)
+    }
+
     /// Lists all evidence blocks for a note in display order (sort_order ASC, created_at ASC).
     pub fn get_note_evidence_blocks(&self, note_id: &str) -> Result<Vec<EvidenceBlock>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;

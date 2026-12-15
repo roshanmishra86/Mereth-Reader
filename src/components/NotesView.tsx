@@ -453,8 +453,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       <aside className="knowledge-navigation">
         <div className="knowledge-nav-block">
           <h3>Knowledge</h3>
-          <button className={selectedFilter === 'all' ? 'active' : ''} onClick={() => setSelectedFilter('all')}><span>Overview</span></button>
-          <button onClick={() => setSelectedFilter('all')}><span>All Knowledge Notes</span><small>{sidebarCounts.all}</small></button>
+          <button className={selectedFilter === 'all' ? 'active' : ''} onClick={() => setSelectedFilter('all')}><span>All Knowledge Notes</span><small>{sidebarCounts.all}</small></button>
           <button className={selectedFilter === 'concept' ? 'active' : ''} onClick={() => setSelectedFilter('concept')}><span>My Concepts</span><small>{sidebarCounts.concept}</small></button>
           <button className={selectedFilter === 'source' ? 'active' : ''} onClick={() => setSelectedFilter('source')}><span>Source Notes</span><small>{sidebarCounts.source}</small></button>
           <button className={selectedFilter === 'scratch' ? 'active' : ''} onClick={() => setSelectedFilter('scratch')}><span>Scratchpads</span><small>{sidebarCounts.scratch}</small></button>
@@ -491,7 +490,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             {isLoading ? <p>Loading notes…</p> :
              selectedFilter !== 'trash' && searchQuery.trim().length > 0 ? (
                displayedSearchResults.length === 0 ? (
-                 <p style={{ fontSize: '11px', color: '#605d5d', padding: '8px' }}>No matches found.</p>
+                 <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', padding: '8px' }}>No matches found.</p>
                ) : (
                  displayedSearchResults.map((r, idx) => (
                    <button
@@ -500,7 +499,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                      onClick={() => { setActiveNoteId(r.note_id); setViewMode('read'); }}
                    >
                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                       <span style={{ fontSize: '9px', color: '#ec3013' }}>{roleLabel(r.text_role)}</span>
+                       <span style={{ fontSize: '9px', color: 'var(--color-accent-700)' }}>{roleLabel(r.text_role)}</span>
                        <small>{r.note_type}</small>
                      </div>
                      <b>{r.note_title}</b>
@@ -509,14 +508,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                  ))
                )
              ) : filteredNotes.length === 0 ? (
-               <p style={{ fontSize: '11px', color: '#605d5d', padding: '8px' }}>No notes found.</p>
+               <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', padding: '8px' }}>No notes found.</p>
              ) : (
                filteredNotes.map((n) => <button key={n.id} className={n.id === activeNoteId ? 'active note-row' : 'note-row'} onClick={() => { setActiveNoteId(n.id); setViewMode('read'); }}><b>{n.title || 'Untitled note'}</b><small>{new Date(n.updated_at).toLocaleDateString()}</small></button>)
              )
             }
           </div>
         </div>
-        <div className="knowledge-storage"><span>Local storage</span><small>All notes on this device</small><i /></div>
       </aside>
 
       <main className="knowledge-document">
@@ -566,14 +564,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
             linkableAnnotations={linkableAnnotations}
             onOpenNote={openLinkedNote}
             onOpenAnnotation={handleOpenAnnotation}
+            inKnowledgeWorkspace
           />
         ) : (
           <EmptyState
             viewType="notes"
             customTitle="No note selected"
-            customDescription="Select a note from the list, or create one with the template buttons above."
-            onPrimaryAction={() => handleCreateNote('scratch')}
-            onSecondaryAction={() => handleCreateNote('concept')}
+            customDescription="Select a note from the list or create one above."
           />
         )}
       </main>
@@ -671,7 +668,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             type="button"
                             className="button compact"
                             onClick={() => handleRememberEvidence(block)}
-                            title="Create review prompt from this evidence (FR-11.1)"
+                            title="Create review prompt from this evidence"
                           >
                             Remember
                           </button>
@@ -695,8 +692,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 Restore note
               </button>
               <button
-                className="button compact"
-                style={{ color: '#ae1800', borderColor: 'rgba(174,24,0,.3)' }}
+                className="button compact danger-ghost"
                 onClick={() => handlePurgeNote(activeNote.id)}
               >
                 Permanently delete
