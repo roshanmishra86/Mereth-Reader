@@ -25,6 +25,8 @@ pub struct SingleInstanceRoute {
     pub target_document_path: Option<String>,
     pub deep_link: Option<DeepLinkRoute>,
     pub focus_existing_window: bool,
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 pub fn normalize_and_validate_launch_path(input_path: &str) -> LaunchValidationResult {
@@ -161,16 +163,26 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
     // to single instance window.
     let relevant_args = args.iter().skip(1);
 
+    let mut first_error: Option<String> = None;
+
     for arg in relevant_args {
         let trimmed = arg.trim();
         if trimmed.to_lowercase().starts_with("mereth://") {
-            if let Ok(deep_link) = parse_deep_link(trimmed) {
-                return SingleInstanceRoute {
-                    is_single_instance: true,
-                    target_document_path: None,
-                    deep_link: Some(deep_link),
-                    focus_existing_window: true,
-                };
+            match parse_deep_link(trimmed) {
+                Ok(deep_link) => {
+                    return SingleInstanceRoute {
+                        is_single_instance: true,
+                        target_document_path: None,
+                        deep_link: Some(deep_link),
+                        focus_existing_window: true,
+                        error: None,
+                    };
+                }
+                Err(err) => {
+                    if first_error.is_none() {
+                        first_error = Some(format!("Could not open deep link '{trimmed}': {err}"));
+                    }
+                }
             }
         } else if trimmed.to_lowercase().ends_with(".pdf") {
             let validation = normalize_and_validate_launch_path(trimmed);
@@ -180,7 +192,14 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
                     target_document_path: validation.canonical_path,
                     deep_link: None,
                     focus_existing_window: true,
+                    error: None,
                 };
+            } else if first_error.is_none() {
+                first_error = Some(format!(
+                    "Could not open '{}': {}",
+                    trimmed,
+                    validation.error.unwrap_or_else(|| "Invalid PDF path".into())
+                ));
             }
         }
     }
@@ -189,7 +208,8 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
         is_single_instance: true,
         target_document_path: None,
         deep_link: None,
-        focus_existing_window: false,
+        focus_existing_window: first_error.is_some(),
+        error: first_error,
     }
 }
 
@@ -293,5 +313,19 @@ mod tests {
         assert_eq!(dl.kind, "document");
         assert_eq!(dl.id, "doc-sample-1");
         assert_eq!(dl.page, Some(12));
+        assert!(route.error.is_none());
+    }
+
+    #[test]
+    fn test_route_launch_args_reports_missing_pdf_error() {
+        let args = vec![
+            "mereth-reader".to_string(),
+            "/definitely/missing/paper.pdf".to_string(),
+        ];
+        let route = route_launch_args(&args);
+        assert!(route.target_document_path.is_none());
+        assert!(route.focus_existing_window);
+        let err = route.error.expect("expected error for missing PDF path");
+        assert!(err.contains("File does not exist on disk"));
     }
 }

@@ -85,6 +85,7 @@ describe('Task 5.1 PDF & Webview Security Lockdown (PRD §15.3, FR-8.8, FR-12.14
     const audit = auditCapabilityFile(capabilitiesPath);
     expect(audit.isMinimal).toBe(true);
     expect(audit.violations).toEqual([]);
+    expect(audit.allowedPermissions).toContain('dialog:allow-save');
     expect(audit.allowedPermissions).toEqual([...ALLOWED_TAURI_PERMISSIONS]);
   });
 

@@ -9,8 +9,7 @@ export interface DestinationSnapshot {
 
 export type DestinationDecision =
   | { action: 'write' }
-  | { action: 'confirm_overwrite'; diffPreview: string }
-  | { action: 'rename_copy'; suggestedPath: string };
+  | { action: 'confirm_overwrite'; diffPreview: string };
 
 export function resolveDestinationSafety(snapshot: DestinationSnapshot): DestinationDecision {
   if (!snapshot.exists) return { action: 'write' };
@@ -26,13 +25,18 @@ export function resolveDestinationSafety(snapshot: DestinationSnapshot): Destina
 
 export function suggestCopyPath(path: string): string {
   const dot = path.lastIndexOf('.');
-  if (dot <= 0) return `${path} copy`;
+  const filenameStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+  if (dot <= filenameStart) return `${path} copy`;
   return `${path.slice(0, dot)} copy${path.slice(dot)}`;
 }
 
 /** U21: fetch a destination snapshot from the backend (existence + preview). */
 export async function checkDestination(path: string): Promise<DestinationSnapshot> {
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<DestinationSnapshot>('db_check_destination', { path });
+  const result = await invoke<{ exists: boolean; current_sha256: string | null; current_preview: string | null }>(
+    'db_check_destination', { path }
+  );
+  if (typeof result?.exists !== 'boolean') throw new Error('Could not verify export destination.');
+  return { path, exists: result.exists, currentSha256: result.current_sha256, currentPreview: result.current_preview };
 }
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { EmptyStateViewType, getEmptyStateDetails } from '../utils/recoveryUtils';
 import { Icon, IconName } from './icons';
 
@@ -37,7 +36,7 @@ export function EmptyState({
       }}
     >
       <div style={{ marginBottom: '10px' }}><Icon name={details.icon as IconName} size={36} /></div>
-      <h3 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#201e1d' }}>
+      <h3 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
         {title}
       </h3>
       <p
@@ -47,7 +46,7 @@ export function EmptyState({
           margin: '0 0 16px',
           fontSize: '12px',
           lineHeight: 1.45,
-          color: '#605d5d',
+          color: 'var(--color-text-muted)',
         }}
       >
         {description}

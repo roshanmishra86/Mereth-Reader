@@ -1,5 +1,9 @@
 # Mereth Reader — User Guide
 
+The workflows below describe source-visible controls. They have not all been
+validated in the installed Windows application; see [current status](STATUS.md)
+before relying on backup, export, or recovery behavior.
+
 > **The Core Philosophy: "Quiet Research Desk"**  
 > Mereth Reader is built for focused, deep research. It does not bombard you with gamified streaks, social feeds, or AI clutter. Instead, it respects the natural cycle of deep study:  
 > **Open Source → Read & Annotate → Think in Notes → Deliberately Remember → Retrieve & Review → Return to the Source.**
@@ -155,9 +159,9 @@ Mereth Reader fights the **"Collector's Fallacy"** through **Deliberate Active R
 
 ## 6. Data Ownership, Backups & Privacy
 
-- **100% Offline & Zero Telemetry:** Mereth runs locally. It sends zero telemetry, requires no accounts or login, and makes no network requests.
-- **Non-Destructive by Default:** Your original PDF files are never modified. All annotations, crops, notes, and schedules are stored in your local SQLite database.
+- **Local-first:** Mereth requires no account. Reading, notes, annotations, and review are designed for local use; update checks may use the network when configured. No product telemetry is intended.
+- **Non-Destructive by Default:** Annotations, crops, notes, and schedules are stored in the application database. Annotated-PDF copy export is not currently available. Keep separate backups of original PDFs and research data.
 - **Data Portability:**  
   - Export notes as standard **Markdown packages** with local images and YAML frontmatter (compatible with Obsidian, Logseq, and Foam).
-  - Export full **JSON backups** to restore on a fresh installation.
-  - Export review prompts to **CSV / TSV** for importing into Anki.
+  - Create **JSON backups** and use the restore flow. A packaged clean-profile restore has not been validated.
+  - Export review prompts to **CSV / TSV**. The current native export omits required source references and the latest typed response expected by the task/UI contract. Use the JSON backup for full review event history; that history is not a CSV/TSV requirement.

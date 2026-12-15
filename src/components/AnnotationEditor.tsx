@@ -26,12 +26,14 @@ export function AnnotationEditor({ annotation, palette, busy, onSave, onTrash, o
   const [comment, setComment] = useState(annotation.comment);
   const [tagsText, setTagsText] = useState(annotation.tags.join(', '));
 
-  // Re-sync local state when the selection changes documents/annotations.
+  const annotationTagsKey = annotation.tags.join('\u0000');
+
+  // Re-sync local state when selection changes or an undo/external update mutates fields.
   useEffect(() => {
     setColor(annotation.color);
     setComment(annotation.comment);
     setTagsText(annotation.tags.join(', '));
-  }, [annotation.id]);
+  }, [annotation.id, annotation.color, annotation.comment, annotationTagsKey]);
 
   const tags = useMemo(
     () =>
@@ -57,7 +59,7 @@ export function AnnotationEditor({ annotation, palette, busy, onSave, onTrash, o
 
       {(copyText.quote || quoteBlock) && (
         <blockquote className="editor-quote" aria-label="Source passage (read-only)">
-          <span className="editor-field-label">Source passage · read-only (FR-9.5)</span>
+          <span className="editor-field-label">Source passage · read-only</span>
           {quoteBlock ?? `“${copyText.quote}”`}
         </blockquote>
       )}
@@ -110,7 +112,7 @@ export function AnnotationEditor({ annotation, palette, busy, onSave, onTrash, o
             className="button compact danger-ghost"
             onClick={() => onTrash(annotation.id)}
             disabled={busy}
-            title="Move to trash — recoverable, undoable (FR-9.8)"
+            title="Move to trash — recoverable and undoable"
           >
             Trash
           </button>
@@ -120,7 +122,7 @@ export function AnnotationEditor({ annotation, palette, busy, onSave, onTrash, o
               className="button compact"
               onClick={() => onRemember(annotation)}
               disabled={busy}
-              title="Create or edit a review prompt for spaced repetition (FR-11.1)"
+              title="Create or edit a review prompt for spaced repetition"
             >
               Remember
             </button>

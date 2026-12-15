@@ -1054,14 +1054,14 @@ High AI usage is not a success metric. Low usage may mean the manual product is 
 | OQ-10 | **Resolved** | v1 ships area capture (rectangular snips) and text highlighting/comment only; freehand ink is deferred past v1. | R0/R2 |
 | OQ-11 | **Resolved** | Structured YAML front-matter schema (`id`, `title`, `type`, `created_at`, `updated_at`, `document_id`, `source_title`, `source_author`, `source_year`, `doi`, `tags`, `provenance`) and four default templates (`source_note`, `concept_note`, `scratch_note`, `evidence_block`). See ADR `R3.0-note-template-and-citation-decisions.md`. | R3 |
 | OQ-12 | **Resolved** | Editable metadata plus human-readable page/source references (`Author (Year), p. X`) and `mereth://` deep links; full CSL runtime rendering is deferred past v1. See ADR `R3.0-note-template-and-citation-decisions.md`. | R3 |
-| OQ-13 | **Open** | Which FSRS implementation/library satisfies desktop licensing and deterministic export requirements? | R4 |
+| OQ-13 | **Resolved** | v1 uses the in-repository deterministic FSRS-4.5 implementation recorded in [ADR R4.5](docs/decisions/R4.5-fsrs-scheduler-decision.md); schedule rows identify `FSRS-4.5-mereth-1`. | R4 |
 | OQ-14 | **Open** | Should app-managed `llama.cpp` ship before support for existing Ollama/LM Studio installations, or together? | R5 |
 | OQ-15 | **Open** | What reference PDFs and user-authored tasks make up the local AI citation evaluation corpus? | R5 |
 | OQ-16 | **Resolved** | Windows 11 x64 is the primary target for the first installer; Windows on ARM is not required at launch (deferred). | R0 |
 | OQ-17 | **Resolved** | v1 prints through the OS/webview print dialog (`window.print()`) or the system PDF viewer; no custom print driver. | R0 scope gate |
 | OQ-18 | **Resolved** | v1 is a single application instance with document tabs; OS "Open with" routes launch arguments to the existing window via `tauri-plugin-single-instance`. | R0 architecture gate |
 | OQ-19 | **Resolved** | v1 opens password-protected PDFs after an in-app password prompt; decrypted bytes live only in volatile memory and are never persisted without a separate security decision. | R0 corpus gate |
-| OQ-20 | **Resolved** | Mereth Reader v1 is built for personal use first. EV Code Signing / Authenticode certificates are waived for personal-use builds; complete signing architecture and procedures documented in `docs/decisions/R6.6-release-signing-procedure.md` for future commercial release. | R6 |
+| OQ-20 | **Resolved** | Mereth Reader v1 is built for personal use first. EV Code Signing / Authenticode certificates are waived for personal-use builds. The future commercial signing procedure is maintained in [ADR R6.6](docs/decisions/R6.6-release-signing-procedure.md). | R6 |
 
 ---
 

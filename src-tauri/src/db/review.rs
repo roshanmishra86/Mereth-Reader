@@ -444,6 +444,41 @@ impl Database {
         Ok(())
     }
 
+    /// Reschedules a prompt (or cloze variant) to a new `due_at` ISO timestamp,
+    /// preserving any existing FSRS stability/difficulty/state or inserting a new
+    /// schedule row if the card has not been reviewed yet.
+    pub fn reschedule_review_prompt(
+        &self,
+        prompt_id: &str,
+        cloze_index: i64,
+        due_at: &str,
+    ) -> Result<ReviewSchedule, String> {
+        if due_at.trim().is_empty() {
+            return Err("due_at must not be empty".to_string());
+        }
+        {
+            let conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let now: String = conn
+                .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |r| {
+                    r.get(0)
+                })
+                .map_err(|e| e.to_string())?;
+            conn.execute(
+                "INSERT INTO review_schedule (
+                    prompt_id, cloze_index, desired_retention, state, stability, difficulty, due_at,
+                    last_reviewed_at, last_outcome, fsrs_version, updated_at, provenance
+                 ) VALUES (?1, ?2, 0.9, 'new', 0.0, 0.0, ?3, NULL, NULL, 'fsrs-5', ?4, 'user_authored')
+                 ON CONFLICT(prompt_id, cloze_index) DO UPDATE SET
+                    due_at = excluded.due_at,
+                    updated_at = excluded.updated_at",
+                params![prompt_id, cloze_index, due_at, now],
+            )
+            .map_err(|e| format!("Failed to reschedule review prompt: {e}"))?;
+        }
+        self.get_review_schedule(prompt_id, cloze_index)?
+            .ok_or_else(|| "Rescheduled review schedule not found".to_string())
+    }
+
     pub fn get_review_schedule(
         &self,
         prompt_id: &str,
@@ -1106,5 +1141,26 @@ mod tests {
         assert_eq!(c1.schedule.as_ref().unwrap().stability, 10.0);
         let c2 = due_after.iter().find(|c| c.cloze_index == 2).unwrap();
         assert_eq!(c2.schedule.as_ref().unwrap().stability, 4.2);
+    }
+
+    #[test]
+    fn reschedule_review_prompt_updates_or_creates_schedule() {
+        let (db, _tmp) = test_db();
+        seed_prompt(&db, "resched-1", "adopted");
+        let created = db
+            .reschedule_review_prompt("resched-1", 0, "2099-01-01T00:00:00Z")
+            .unwrap();
+        assert_eq!(created.due_at, "2099-01-01T00:00:00Z");
+        assert_eq!(created.state, "new");
+
+        // Due queue should no longer include this future-rescheduled prompt.
+        let due = db.get_due_review_prompts(20).unwrap();
+        assert!(due.iter().all(|c| c.prompt.id != "resched-1"));
+
+        // Rescheduling again updates due_at in place.
+        let updated = db
+            .reschedule_review_prompt("resched-1", 0, "2099-02-01T00:00:00Z")
+            .unwrap();
+        assert_eq!(updated.due_at, "2099-02-01T00:00:00Z");
     }
 }

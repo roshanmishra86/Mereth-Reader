@@ -1,5 +1,4 @@
 import { Icon } from './icons';
-import React from 'react';
 import { BackgroundJob, JobType } from '../utils/jobQueue';
 import { EmptyState } from './EmptyState';
 

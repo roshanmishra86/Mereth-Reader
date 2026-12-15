@@ -24,13 +24,18 @@ export function useUpdateCenter(settingsLoaded: boolean): UpdateCenterModel {
   const [state, setState] = useState<UpdaterState>({ kind: 'idle' });
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [log, setLog] = useState<UpdateLogEntry[]>([]);
+  const logRef = useRef<UpdateLogEntry[]>([]);
+  logRef.current = log;
   const updateRef = useRef<Update | null>(null);
   const checkPromiseRef = useRef<Promise<void> | null>(null);
   const installPromiseRef = useRef<Promise<void> | null>(null);
   const dismissedVersionRef = useRef<string | null>(null);
 
   const persistLog = async (entry: UpdateLogEntry) => {
-    setLog((current) => { const next = appendUpdateLog(current, entry); void saveSetting(UPDATE_LOG_KEY, JSON.stringify(next)); return next; });
+    const next = appendUpdateLog(logRef.current, entry);
+    logRef.current = next;
+    setLog(next);
+    await saveSetting(UPDATE_LOG_KEY, JSON.stringify(next));
   };
 
   const checkNow = async (manual = true) => {

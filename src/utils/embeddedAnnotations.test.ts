@@ -289,7 +289,6 @@ describe('duplicate preview (FR-9.9)', () => {
 
   it('overlapRatio: identical=1, disjoint=0, partial=share of the smaller', () => {
     const a = { x: 0, y: 0, width: 1, height: 1 };
-    const b = { x: 0.5, y: 0, width: 1, height: 1 };
     const c = { x: 0.75, y: 0, width: 1, height: 1 };
     expect(overlapRatio(a, a)).toBe(1);
     expect(overlapRatio(a, c)).toBeCloseTo(0.25, 6);

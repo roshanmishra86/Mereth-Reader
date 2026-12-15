@@ -25,6 +25,7 @@ import {
   setActiveRenderPixels,
   releaseCanvasPixels,
   getReservedSwapPixels,
+  PdfPasswordError,
 } from './pdfViewer';
 import { isSecurePdfOptions } from './pdfUtils';
 
@@ -465,5 +466,19 @@ describe('extractPdfPageTexts (background extraction pipeline)', () => {
     expect(result.pages).toHaveLength(2);
     expect(result.failedPageNumbers).toEqual([2]);
     expect(failures).toEqual([2]);
+  });
+
+  it('includes optional password in pdf.js load config while preserving security flags', () => {
+    const cfg = buildPdfJsLoadConfig(new Uint8Array([1, 2, 3]), '/', 'secret');
+    expect(cfg.password).toBe('secret');
+    expect(cfg.disableScripting).toBe(true);
+    expect(cfg.isEvalSupported).toBe(false);
+
+    const cfgNoPass = buildPdfJsLoadConfig(new Uint8Array([1, 2, 3]), '/');
+    expect('password' in cfgNoPass).toBe(false);
+
+    const err = new PdfPasswordError('incorrect_password');
+    expect(err.name).toBe('PdfPasswordError');
+    expect(err.code).toBe('incorrect_password');
   });
 });

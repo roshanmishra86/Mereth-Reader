@@ -145,36 +145,21 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="prompt-modal-title">
-      <div ref={trapRef} className="modal-card prompt-editor-modal" style={{ maxWidth: '600px', width: '90%' }}>
+      <div ref={trapRef} className="modal prompt-editor-modal" style={{ maxWidth: '600px', width: '90%' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <h2 id="prompt-modal-title" style={{ margin: 0, fontSize: '16px' }}>
             {initialPrompt?.id ? 'Edit Review Prompt' : 'Remember: Author Prompt'}
           </h2>
           <button className="icon-button" onClick={onClose} aria-label="Close modal">
-            x
+            ×
           </button>
         </div>
 
         {/* Source context reference (FR-11.3) */}
         {sourceContext && (
-          <div
-            style={{
-              padding: '8px 10px',
-              background: '#eae9e9',
-              border: '1px solid rgba(32,30,29,.2)',
-              borderRadius: '2px',
-              marginBottom: '12px',
-              fontSize: '11px',
-            }}
-          >
-            <strong style={{ display: 'block', color: '#201e1d', marginBottom: '2px' }}>
-              Source: {sourceContext.title}
-            </strong>
-            {sourceContext.quote && (
-              <blockquote style={{ margin: '4px 0 0', fontStyle: 'italic', color: '#444141' }}>
-              "{sourceContext.quote}"
-              </blockquote>
-            )}
+          <div className="prompt-source-box">
+            <strong>Source: {sourceContext.title}</strong>
+            {sourceContext.quote && <blockquote>"{sourceContext.quote}"</blockquote>}
           </div>
         )}
 
@@ -200,7 +185,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
               );
             })}
           </div>
-          <small style={{ display: 'block', color: '#605d5d', fontSize: '10px', marginTop: '4px' }}>
+          <small style={{ display: 'block', color: 'var(--color-text-muted)', fontSize: '10px', marginTop: '4px' }}>
             {PROMPT_TYPE_DESCRIPTIONS[promptType].description}
           </small>
         </div>
@@ -220,7 +205,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
             }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            style={{ width: '100%', padding: '8px', fontSize: '12px', resize: 'vertical' }}
+            style={{ width: '100%', padding: '8px', fontSize: '12px', resize: 'vertical', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
             autoFocus
           />
         </div>
@@ -237,7 +222,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
               placeholder="Concise, definitive answer or supporting explanation..."
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              style={{ width: '100%', padding: '8px', fontSize: '12px', resize: 'vertical' }}
+              style={{ width: '100%', padding: '8px', fontSize: '12px', resize: 'vertical', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
             />
           </div>
         )}
@@ -253,23 +238,13 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
             placeholder="e.g. Cognitive Psychology · Memory Models"
             value={cue}
             onChange={(e) => setCue(e.target.value)}
-            style={{ width: '100%', padding: '6px 8px', fontSize: '12px' }}
+            style={{ width: '100%', padding: '6px 8px', fontSize: '12px', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
           />
         </div>
 
         {/* Advisory Quality Lint (FR-11.4) — advisory only; Keep anyway dismisses until issues change */}
         {showLintPanel && (
-          <div
-            style={{
-              padding: '8px 10px',
-              background: '#fff3cd',
-              border: '1px solid #ffeeba',
-              borderRadius: '2px',
-              marginBottom: '14px',
-              fontSize: '11px',
-              color: '#856404',
-            }}
-          >
+          <div className="prompt-lint-box">
             <strong style={{ display: 'block', marginBottom: '2px' }}>
               Prompt Quality Tips (Advisory):
             </strong>
@@ -307,7 +282,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
           </div>
         )}
         {lintDismissed && dismissedIssueCount > 0 && (
-          <p style={{ margin: '0 0 10px', fontSize: '10px', color: '#856404' }}>
+          <p style={{ margin: '0 0 10px', fontSize: '10px', color: 'var(--color-text-muted)' }}>
             {dismissedIssueCount} quality tip{dismissedIssueCount === 1 ? '' : 's'} kept as written.
           </p>
         )}
@@ -315,14 +290,13 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
         {saveError && (
           <div
             role="alert"
+            className="error-text"
             style={{
               padding: '8px 10px',
-              background: '#f8d7da',
-              border: '1px solid #f5c2c7',
-              borderRadius: '2px',
+              background: 'var(--color-accent-tint)',
+              border: '1px solid var(--color-accent)',
               marginBottom: '14px',
               fontSize: '11px',
-              color: '#842029',
             }}
           >
             {saveError}
@@ -330,7 +304,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
         )}
 
         {/* Actions (FR-11.5: Draft vs Adopted) */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid rgba(32,30,29,.2)', paddingTop: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--color-divider-soft)', paddingTop: '10px' }}>
           <button type="button" className="button" onClick={onClose} disabled={isSaving}>
             Cancel
           </button>
@@ -350,7 +324,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
             onClick={() => handleSave(true)}
             title="Adopt Prompt (activates card for spaced repetition review)"
           >
-            Adopt Prompt (FR-11.5)
+            Adopt Prompt
           </button>
         </div>
       </div>

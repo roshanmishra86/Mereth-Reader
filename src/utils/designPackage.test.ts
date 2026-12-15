@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { computeBufferSha256 } from './corpus';
 
 // Task 0.5: the design source of truth lives in docs/design/ (mock-up/ itself is

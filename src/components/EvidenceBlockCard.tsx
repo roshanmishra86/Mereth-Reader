@@ -49,90 +49,87 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
   };
 
   return (
-    <div
-      className="p-3 my-2 border rounded-lg bg-surface text-foreground shadow-sm flex flex-col gap-2 border-border"
-      data-testid={`evidence-block-${block.id}`}
-    >
-      {/* Header bar: source citation & controls */}
-      <div className="flex items-center justify-between text-xs text-muted-foreground border-b border-border/50 pb-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold uppercase text-[10px]">
+    <div className="evidence-card" data-testid={`evidence-block-${block.id}`}>
+      <div className="evidence-card-header">
+        <div className="evidence-card-meta">
+          <span className="evidence-card-badge">
             {block.source_kind === 'area_image' ? 'Area Image' : 'Quote'}
           </span>
-          <span className="font-medium text-foreground">
+          <strong style={{ color: 'var(--color-text)' }}>
             {documentTitle || 'Document'}
-          </span>
+          </strong>
           {documentAuthor && <span>by {documentAuthor}</span>}
-          <span className="px-1.5 py-0.5 rounded bg-muted">
-            p. {block.page_label}
-          </span>
+          <span className="evidence-card-page">p. {block.page_label}</span>
           {block.color && (
             <span
-              className="inline-block w-2.5 h-2.5 rounded-full border border-border"
-              style={{ backgroundColor: block.color }}
+              style={{
+                display: 'inline-block',
+                width: '8px',
+                height: '8px',
+                backgroundColor: block.color,
+                border: '1px solid var(--color-divider)',
+              }}
               title={`Color: ${block.color}`}
             />
           )}
         </div>
 
-        {/* Action icons */}
-        <div className="flex items-center gap-1">
+        <div className="evidence-card-controls">
           <button
             type="button"
-            className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-30 rounded hover:bg-muted"
+            className="button micro"
             onClick={onMoveUp}
             disabled={!canMoveUp}
             title="Move Up"
+            aria-label="Move evidence block up"
           >
             ↑
           </button>
           <button
             type="button"
-            className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-30 rounded hover:bg-muted"
+            className="button micro"
             onClick={onMoveDown}
             disabled={!canMoveDown}
             title="Move Down"
+            aria-label="Move evidence block down"
           >
             ↓
           </button>
           <button
             type="button"
-            className="p-1 text-destructive hover:bg-destructive/10 rounded"
+            className="button micro danger-ghost"
             onClick={onDelete}
             title="Remove Evidence Block"
+            aria-label="Remove evidence block"
           >
-            <Icon name="x" />
+            <Icon name="x" size={12} />
           </button>
         </div>
       </div>
 
-      {/* Excerpt body (Immutable quote) */}
-      <blockquote className="border-l-2 border-primary/60 pl-3 py-1 italic text-sm text-foreground/90 font-serif bg-muted/20 rounded-r">
+      <blockquote className="evidence-card-quote">
         {block.quote || '(No quote text recorded)'}
       </blockquote>
 
-      {/* Tags */}
       {block.tags.length > 0 && (
-        <div className="flex items-center gap-1 flex-wrap">
+        <div className="badges-row">
           {block.tags.map((tag) => (
-            <span
-              key={tag}
-              className="px-1.5 py-0.5 text-[11px] rounded bg-muted text-muted-foreground"
-            >
+            <span key={tag} className="tag-badge">
               #{tag}
             </span>
           ))}
         </div>
       )}
 
-      {/* User comment section */}
-      <div className="mt-1 pt-1 border-t border-border/40 text-xs">
-        <div className="flex items-center justify-between text-muted-foreground mb-1">
-          <span className="font-medium text-[11px]">User Note / Interpretation:</span>
+      <div className="evidence-card-comment">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-muted)' }}>
+            User Note / Interpretation:
+          </span>
           {!isEditingComment && (
             <button
               type="button"
-              className="text-primary hover:underline text-[11px]"
+              className="button micro"
               onClick={() => {
                 setCommentDraft(block.user_comment);
                 setIsEditingComment(true);
@@ -144,9 +141,9 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
         </div>
 
         {isEditingComment ? (
-          <div className="flex flex-col gap-1">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <textarea
-              className="w-full p-2 border rounded text-xs bg-background text-foreground border-border focus:ring-1 focus:ring-primary focus:outline-none"
+              className="input-field textarea"
               rows={2}
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}
@@ -154,10 +151,10 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
               placeholder="Add your note or reflection on this evidence..."
               autoFocus
             />
-            <div className="flex items-center justify-end gap-2">
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
               <button
                 type="button"
-                className="px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted rounded"
+                className="button micro"
                 onClick={() => {
                   setCommentDraft(block.user_comment);
                   setIsEditingComment(false);
@@ -167,7 +164,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
               </button>
               <button
                 type="button"
-                className="px-2 py-0.5 text-xs bg-primary text-primary-foreground rounded hover:bg-primary/90"
+                className="button micro primary"
                 onClick={handleSaveComment}
               >
                 Save
@@ -176,36 +173,34 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
           </div>
         ) : (
           block.user_comment && (
-            <p className="text-foreground text-xs whitespace-pre-wrap">
+            <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text)', whiteSpace: 'pre-wrap' }}>
               {block.user_comment}
             </p>
           )
         )}
       </div>
 
-      {/* In-Context Return footer deep link & Remember action */}
-      <div className="flex items-center justify-between pt-1 border-t border-border/30 text-[11px]">
+      <div className="evidence-card-footer">
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
+          className="button micro"
           onClick={() => onNavigateToSource(block)}
           title="Return to original document in reader at this exact location"
         >
-          <span>↗</span>
-          <span>Open in Document (p. {block.page_label})</span>
+          ↗ Open in Document (p. {block.page_label})
         </button>
-        <div className="flex items-center gap-2">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {onRemember && (
             <button
               type="button"
-              className="text-xs text-primary hover:underline font-medium"
+              className="button micro"
               onClick={() => onRemember(block)}
-              title="Create or edit a review prompt for spaced repetition (FR-11.1)"
+              title="Create or edit a review prompt for spaced repetition"
             >
               Remember
             </button>
           )}
-          <span className="text-muted-foreground text-[10px]">
+          <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
             {block.provenance}
           </span>
         </div>

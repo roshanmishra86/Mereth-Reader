@@ -52,7 +52,7 @@ export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
   {
     format: 'review_csv',
     label: 'Review CSV',
-    description: 'Prompt text, source references, and the most recent review response for spreadsheets.',
+    description: 'Questions, answers, cues and review schedules for spreadsheets.',
     destinationKind: 'file',
     defaultFileName: 'mereth-review-prompts.csv',
     extensions: ['csv'],
