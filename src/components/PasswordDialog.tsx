@@ -55,13 +55,13 @@ export function PasswordDialog({
             </p>
 
             {(isRejected || errorMessage || validationError) && (
-              <div className="banner danger" style={{ borderLeft: '4px solid #ec3013', background: '#fff2ef', padding: '10px', margin: '10px 0', fontSize: '12px', color: '#ae1800' }}>
+              <div className="banner danger" style={{ borderLeft: '4px solid #ec3013', background: '#fff2ef', padding: '10px', margin: '10px 0', fontSize: '0.75rem', color: '#ae1800' }}>
                 ⚠️ {errorMessage || validationError || 'Incorrect password. Decryption failed. Please try again.'}
               </div>
             )}
 
             <div style={{ marginTop: '14px' }}>
-              <label htmlFor="pdf-password-input" className="field-label" style={{ fontWeight: 700, fontSize: '11px', display: 'block', marginBottom: '6px' }}>
+              <label htmlFor="pdf-password-input" className="field-label" style={{ fontWeight: 700, fontSize: '0.6875rem', display: 'block', marginBottom: '6px' }}>
                 Document Password
               </label>
 
@@ -70,7 +70,7 @@ export function PasswordDialog({
                   id="pdf-password-input"
                   type={showPassword ? 'text' : 'password'}
                   className="input-field"
-                  style={{ flex: 1, padding: '8px 10px', border: '1px solid rgba(32,30,29,0.4)', background: '#fff', fontSize: '13px' }}
+                  style={{ flex: 1, padding: '8px 10px', border: '1px solid rgba(32,30,29,0.4)', background: '#fff', fontSize: '0.8125rem' }}
                   placeholder="Enter password..."
                   value={password}
                   onChange={(e) => {

@@ -92,13 +92,13 @@ export function ExternalLinkModal({ url, isOpen, onClose }: ExternalLinkModalPro
         </p>
 
         <div style={{ margin: '14px 0', padding: '10px 12px', background: 'var(--color-surface)', border: '1px solid var(--color-divider)' }}>
-          <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
+          <div style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
             Domain: <strong style={{ color: 'var(--color-text)' }}>{domain}</strong>
           </div>
           <div
             style={{
               fontFamily: 'monospace',
-              fontSize: '11px',
+              fontSize: '0.6875rem',
               wordBreak: 'break-all',
               color: decision.allow ? 'var(--color-text)' : 'var(--color-accent-700)',
               padding: '6px',

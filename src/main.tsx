@@ -5112,7 +5112,7 @@ export function ReviewView({
             customDescription={dailyLimitReached ? 'Daily review budget reached. Remaining cards stay due; your ratings were saved locally.' : 'All due prompts in this session have been rated. The next due dates were saved locally.'}
           />
           <section className="review-synthesis-section">
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '15px' }}>What changed in your understanding?</h3>
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '0.9375rem' }}>What changed in your understanding?</h3>
             <textarea
               aria-label="What changed in your understanding?"
               value={synthesisText}
@@ -5123,7 +5123,7 @@ export function ReviewView({
               style={{ marginBottom: '12px' }}
             />
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
-              {synthesisSaved && <span style={{ marginRight: 'auto', fontSize: '12px', color: 'var(--color-text)' }}>Saved to Concept Note.</span>}
+              {synthesisSaved && <span style={{ marginRight: 'auto', fontSize: '0.75rem', color: 'var(--color-text)' }}>Saved to Concept Note.</span>}
               <button
                 type="button"
                 className="button primary"

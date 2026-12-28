@@ -157,7 +157,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="prompt-modal-title">
       <div ref={trapRef} className="modal prompt-editor-modal" style={{ maxWidth: '600px', width: '90%' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-          <h2 id="prompt-modal-title" style={{ margin: 0, fontSize: '16px' }}>
+          <h2 id="prompt-modal-title" style={{ margin: 0, fontSize: '1rem' }}>
             {initialPrompt?.id ? 'Edit Review Prompt' : 'Remember: Author Prompt'}
           </h2>
           <button className="icon-button" onClick={onClose} aria-label="Close modal">
@@ -175,7 +175,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
 
         {/* Prompt Type Selector (FR-11.2 - Cloze is NOT default) */}
         <div className="form-group" style={{ marginBottom: '12px' }}>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
+          <label style={{ display: 'block', fontSize: '0.6875rem', fontWeight: 600, marginBottom: '4px' }}>
             Prompt Type:
           </label>
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
@@ -195,14 +195,14 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
               );
             })}
           </div>
-          <small style={{ display: 'block', color: 'var(--color-text-muted)', fontSize: '10px', marginTop: '4px' }}>
+          <small style={{ display: 'block', color: 'var(--color-text-muted)', fontSize: '0.625rem', marginTop: '4px' }}>
             {PROMPT_TYPE_DESCRIPTIONS[promptType].description}
           </small>
         </div>
 
         {/* Question Input */}
         <div className="form-group" style={{ marginBottom: '12px' }}>
-          <label htmlFor="prompt-question" style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
+          <label htmlFor="prompt-question" style={{ display: 'block', fontSize: '0.6875rem', fontWeight: 600, marginBottom: '4px' }}>
             Question / Prompt:
           </label>
           <textarea
@@ -215,7 +215,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
             }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            style={{ width: '100%', padding: '8px', fontSize: '12px', resize: 'vertical', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
+            style={{ width: '100%', padding: '8px', fontSize: '0.75rem', resize: 'vertical', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
             autoFocus
           />
         </div>
@@ -223,7 +223,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
         {/* Answer Input (Draft / Adopted per FR-11.5) */}
         {promptType !== 'cloze' && (
           <div className="form-group" style={{ marginBottom: '12px' }}>
-            <label htmlFor="prompt-answer" style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
+            <label htmlFor="prompt-answer" style={{ display: 'block', fontSize: '0.6875rem', fontWeight: 600, marginBottom: '4px' }}>
               Target Answer:
             </label>
             <textarea
@@ -232,14 +232,14 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
               placeholder="Concise, definitive answer or supporting explanation..."
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              style={{ width: '100%', padding: '8px', fontSize: '12px', resize: 'vertical', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
+              style={{ width: '100%', padding: '8px', fontSize: '0.75rem', resize: 'vertical', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
             />
           </div>
         )}
 
         {/* Optional Cue / Context Anchor */}
         <div className="form-group" style={{ marginBottom: '12px' }}>
-          <label htmlFor="prompt-cue" style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
+          <label htmlFor="prompt-cue" style={{ display: 'block', fontSize: '0.6875rem', fontWeight: 600, marginBottom: '4px' }}>
             Retrieval Cue / Domain (optional):
           </label>
           <input
@@ -248,7 +248,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
             placeholder="e.g. Cognitive Psychology · Memory Models"
             value={cue}
             onChange={(e) => setCue(e.target.value)}
-            style={{ width: '100%', padding: '6px 8px', fontSize: '12px', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
+            style={{ width: '100%', padding: '6px 8px', fontSize: '0.75rem', background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-divider)' }}
           />
         </div>
 
@@ -292,7 +292,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
           </div>
         )}
         {lintDismissed && dismissedIssueCount > 0 && (
-          <p style={{ margin: '0 0 10px', fontSize: '10px', color: 'var(--color-text-muted)' }}>
+          <p style={{ margin: '0 0 10px', fontSize: '0.625rem', color: 'var(--color-text-muted)' }}>
             {dismissedIssueCount} quality tip{dismissedIssueCount === 1 ? '' : 's'} kept as written.
           </p>
         )}
@@ -306,7 +306,7 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
               background: 'var(--color-accent-tint)',
               border: '1px solid var(--color-accent)',
               marginBottom: '14px',
-              fontSize: '11px',
+              fontSize: '0.6875rem',
             }}
           >
             {saveError}

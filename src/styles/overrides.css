@@ -8,7 +8,7 @@
   background: var(--color-surface);
   border-left: 4px solid var(--color-accent);
   border-bottom: 1px solid var(--color-divider-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--color-text);
 }
 
@@ -63,7 +63,7 @@
 .note-editor-header-actions .button {
   white-space: nowrap;
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 /* Keep Reader toolbar on a single crisp row at 1280px */
@@ -80,12 +80,12 @@
 }
 
 .reader-toolbar .search-control {
-  width: 184px;
+  width: 11.5rem;
 }
 
 .reader-toolbar .zoom-select {
   padding: 3px 4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .reader-toolbar .toolbar-rule {
@@ -107,7 +107,7 @@
   padding: 6px 8px;
   background: var(--color-bg);
   border: 1px solid var(--color-divider-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .evidence-card {
@@ -129,7 +129,7 @@
   gap: 8px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--color-divider-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--color-text-muted);
 }
 
@@ -144,7 +144,7 @@
   padding: 6px 10px;
   border-left: 2px solid var(--color-divider);
   background: var(--color-bg);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -184,7 +184,7 @@
   border: 1px solid var(--color-divider-soft);
   border-left: 3px solid var(--annotation-claim);
   margin-bottom: 12px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .prompt-source-box blockquote {
@@ -198,7 +198,7 @@
   margin-bottom: 14px;
   border: 1px solid var(--color-divider);
   background: var(--color-surface);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .prompt-lint-box.has-errors {
@@ -215,13 +215,13 @@
 
 .split-extracted-preview blockquote {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-soft);
 }
 
 .atomicity-hint {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .atomicity-hint.warning {

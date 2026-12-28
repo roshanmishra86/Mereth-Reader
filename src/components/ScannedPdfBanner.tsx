@@ -6,9 +6,9 @@ interface ScannedPdfBannerProps {
 
 export function ScannedPdfBanner({ onDismiss, onActivateAreaCapture }: ScannedPdfBannerProps) {
   return (
-    <div className="banner info scanned-pdf-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderLeft: '4px solid #7ea3c6', background: '#eef5fc', margin: '8px 12px', fontSize: '12px', borderRadius: '3px' }}>
+    <div className="banner info scanned-pdf-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderLeft: '4px solid #7ea3c6', background: '#eef5fc', margin: '8px 12px', fontSize: '0.75rem', borderRadius: '3px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '16px' }}>📷</span>
+        <span style={{ fontSize: '1rem' }}>📷</span>
         <div>
           <strong>Scanned PDF / Image-Only Page:</strong> This page contains image content without a selectable text layer. Text highlighting and text search are unavailable for scanned pages.
         </div>

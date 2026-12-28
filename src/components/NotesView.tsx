@@ -482,7 +482,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   <button
                     key={role}
                     className={`button micro ${isSelected ? 'primary' : ''}`}
-                    style={{ fontSize: '9px', padding: '1px 5px' }}
+                    style={{ fontSize: '0.5625rem', padding: '1px 5px' }}
                     onClick={() => toggleRoleFilter(role)}
                   >
                     {roleLabel(role)}
@@ -496,7 +496,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             {isLoading ? <p>Loading notes…</p> :
              selectedFilter !== 'trash' && searchQuery.trim().length > 0 ? (
                displayedSearchResults.length === 0 ? (
-                 <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', padding: '8px' }}>No matches found.</p>
+                 <p style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)', padding: '8px' }}>No matches found.</p>
                ) : (
                  displayedSearchResults.map((r, idx) => (
                    <button
@@ -505,7 +505,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                      onClick={() => { setActiveNoteId(r.note_id); setViewMode('read'); }}
                    >
                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                       <span style={{ fontSize: '9px', color: 'var(--color-accent-700)' }}>{roleLabel(r.text_role)}</span>
+                       <span style={{ fontSize: '0.5625rem', color: 'var(--color-accent-700)' }}>{roleLabel(r.text_role)}</span>
                        <small>{r.note_type}</small>
                      </div>
                      <b>{r.note_title}</b>
@@ -514,7 +514,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                  ))
                )
              ) : filteredNotes.length === 0 ? (
-               <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', padding: '8px' }}>No notes found.</p>
+               <p style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)', padding: '8px' }}>No notes found.</p>
              ) : (
                filteredNotes.map((n) => <button key={n.id} className={n.id === activeNoteId ? 'active note-row' : 'note-row'} onClick={() => { setActiveNoteId(n.id); setViewMode('read'); }}><b>{n.title || 'Untitled note'}</b><small>{new Date(n.updated_at).toLocaleDateString()}</small></button>)
              )

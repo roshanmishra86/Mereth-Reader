@@ -201,7 +201,7 @@ const canGoBack = props.historyState.currentIndex > 0;
             borderRadius: 0,
             color: 'inherit',
             padding: '2px 4px',
-            fontSize: '12px',
+            fontSize: '0.75rem',
           }}
         />
         <small>/ {props.totalPages}{currentLabel !== String(props.currentPage) ? ` · p. ${props.currentPage}` : ''}</small>

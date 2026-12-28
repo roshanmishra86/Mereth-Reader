@@ -55,11 +55,11 @@ export class RendererErrorBoundary extends Component<Props, State> {
               boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
             }}
           >
-            <div style={{ fontSize: '36px', marginBottom: '12px' }}>⚠️</div>
-            <h3 style={{ margin: '0 0 10px', fontSize: '18px', color: '#ffc4b8' }}>
+            <div style={{ fontSize: '2.25rem', marginBottom: '12px' }}>⚠️</div>
+            <h3 style={{ margin: '0 0 10px', fontSize: '1.125rem', color: '#ffc4b8' }}>
               PDF Renderer Encountered an Error
             </h3>
-            <p style={{ fontSize: '12px', color: '#d7d3d3', lineHeight: 1.5, marginBottom: '16px' }}>
+            <p style={{ fontSize: '0.75rem', color: '#d7d3d3', lineHeight: 1.5, marginBottom: '16px' }}>
               {this.state.error?.message ||
                 'An unexpected error occurred while rendering the PDF document canvas.'}
             </p>
