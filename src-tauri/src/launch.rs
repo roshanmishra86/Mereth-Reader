@@ -160,6 +160,12 @@ pub fn parse_deep_link(url_str: &str) -> Result<DeepLinkRoute, String> {
 }
 
 pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
+    // An empty base leaves relative paths relative to this process's directory.
+    route_launch_args_from(args, Path::new(""))
+}
+
+/// Like `route_launch_args`, resolving relative paths against the caller's directory.
+pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRoute {
     // OQ-18 single window rule: routing launch arguments (file path or mereth:// deep link)
     // to single instance window.
     let relevant_args = args.iter().skip(1);
@@ -168,6 +174,8 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
 
     for arg in relevant_args {
         let trimmed = arg.trim();
+        // `join` keeps an absolute argument unchanged.
+        let resolved = cwd.join(trimmed);
         if trimmed.to_lowercase().starts_with("mereth://") {
             match parse_deep_link(trimmed) {
                 Ok(deep_link) => {
@@ -184,7 +192,7 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
                 }
             }
         } else if trimmed.to_lowercase().ends_with(".pdf") {
-            let validation = normalize_and_validate_launch_path(trimmed);
+            let validation = normalize_and_validate_launch_path(&resolved.to_string_lossy());
             if validation.valid {
                 return SingleInstanceRoute {
                     is_single_instance: true,
@@ -196,7 +204,7 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
             }
             let reason = validation.error.unwrap_or_default();
             error.get_or_insert(format!("Could not open {trimmed}: {reason}"));
-        } else if !trimmed.starts_with('-') && Path::new(trimmed).is_file() {
+        } else if !trimmed.starts_with('-') && resolved.is_file() {
             error.get_or_insert(format!(
                 "Could not open {trimmed}: Only PDF files are supported."
             ));
@@ -210,11 +218,6 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
         focus_existing_window: error.is_some(),
         error,
     }
-}
-
-/// Like `route_launch_args`, resolving relative paths against the caller's directory.
-pub fn route_launch_args_from(args: &[String], _cwd: &Path) -> SingleInstanceRoute {
-    route_launch_args(args)
 }
 
 #[cfg(test)]
