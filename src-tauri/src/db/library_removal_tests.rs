@@ -742,7 +742,10 @@ fn surviving_image_excerpt_keeps_its_picture_through_export_and_backup() {
     export_markdown_package(&lib.db, lib.app.path(), &out.to_string_lossy(), None).unwrap();
     let note = fs::read_to_string(out.join("notes/n2.md")).unwrap();
     assert!(note.contains("](../assets/evidence_e2.png)"), "{note}");
-    assert_eq!(fs::read(out.join("assets/evidence_e2.png")).unwrap(), b"png");
+    assert_eq!(
+        fs::read(out.join("assets/evidence_e2.png")).unwrap(),
+        b"png"
+    );
 
     let file = lib.app.path().join("backup.json");
     create_json_backup(&lib.db, lib.app.path(), Some(&file.to_string_lossy()), None).unwrap();
