@@ -101,6 +101,7 @@ describe('re-anchoring to a different file', () => {
     const locate = screen.getByRole('button', { name: /Locate File/ });
     fireEvent.click(locate);
     await screen.findByRole('dialog', { name: title });
+    await act(async () => {}); // the dialog's key handler is attached in an effect
     return { onFileRelocated, locate, view };
   }
   const updated = () => invoke.mock.calls.filter(([command]) => command === 'db_update_document_filepath');
