@@ -191,12 +191,13 @@ impl Database {
     /// Atomically captures an evidence block to a document's source note.
     /// Looks up existing non-deleted source note:
     /// `SELECT ... FROM notes WHERE note_type = 'source' AND document_id = ?1 AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1`.
-    /// If none exists, creates a new source note with title `"{document_title} — Reading Notes"` and body `"# {document_title}\n\n*By {author}*\n\n## Excerpts & Notes\n"`.
+    /// If none exists, creates a new source note with title `"{document_title} — Reading Notes"` and `note_body`, the user's rendered source template (FR-10.7), or a plain default.
     /// Inserts the evidence_block linked to note.id with next sort_order.
     /// Returns `{ note, evidence_block }`.
     pub fn capture_annotation_to_source_note(
         &self,
         block: &EvidenceBlock,
+        note_body: Option<&str>,
     ) -> Result<CaptureToSourceNoteResult, String> {
         validate_source_kind(&block.source_kind)?;
         validate_provenance(&block.provenance)?;
@@ -246,8 +247,9 @@ impl Database {
 
                     let note_id = Uuid::new_v4().to_string();
                     let title = format!("{document_title} — Reading Notes");
-                    let body =
-                        format!("# {document_title}\n\n*By {author}*\n\n## Excerpts & Notes\n");
+                    let body = note_body.map(str::to_string).unwrap_or_else(|| {
+                        format!("# {document_title}\n\n*By {author}*\n\n## Excerpts & Notes\n")
+                    });
                     let provenance = "user_authored".to_string();
 
                     tx.execute(
@@ -821,14 +823,14 @@ pub mod tests {
         };
 
         // First capture creates a new source note and inserts evidence block
-        let res1 = db.capture_annotation_to_source_note(&block1).unwrap();
+        let res1 = db.capture_annotation_to_source_note(&block1, None).unwrap();
         assert_eq!(res1.note.note_type, "source");
         assert_eq!(res1.note.title, "Active Recall Study — Reading Notes");
         assert!(res1.note.body_markdown.contains("*By Dr. Smith*"));
         assert_eq!(res1.evidence_block.note_id, res1.note.id);
         assert_eq!(res1.evidence_block.sort_order, 1);
         assert_eq!(res1.evidence_block.quote, "First extracted quote.");
-        let retried = db.capture_annotation_to_source_note(&block1).unwrap();
+        let retried = db.capture_annotation_to_source_note(&block1, None).unwrap();
         assert_eq!(retried, res1);
         assert_eq!(db.get_note_evidence_blocks(&res1.note.id).unwrap().len(), 1);
 
@@ -853,7 +855,7 @@ pub mod tests {
             source_title: String::new(),
         };
 
-        let res2 = db.capture_annotation_to_source_note(&block2).unwrap();
+        let res2 = db.capture_annotation_to_source_note(&block2, None).unwrap();
         assert_eq!(res2.note.id, res1.note.id);
         assert_eq!(res2.evidence_block.note_id, res1.note.id);
         assert_eq!(res2.evidence_block.sort_order, 2);
@@ -873,14 +875,27 @@ pub mod tests {
         annotation_block.id = "annotation-capture-1".into();
         annotation_block.annotation_id = Some("capture-annotation".into());
         let captured = db
-            .capture_annotation_to_source_note(&annotation_block)
+            .capture_annotation_to_source_note(&annotation_block, None)
             .unwrap();
         annotation_block.id = "annotation-capture-retry".into();
         assert_eq!(
-            db.capture_annotation_to_source_note(&annotation_block)
+            db.capture_annotation_to_source_note(&annotation_block, None)
                 .unwrap(),
             captured
         );
         assert_eq!(db.get_note_evidence_blocks(&res1.note.id).unwrap().len(), 3);
+
+        // The user's source template starts a new note, never an existing one (FR-10.7).
+        let kept = db
+            .capture_annotation_to_source_note(&block1, Some("Template body"))
+            .unwrap();
+        assert_eq!(kept.note.body_markdown, res1.note.body_markdown);
+        db.trash_note(&res1.note.id).unwrap();
+        let mut again = block1.clone();
+        again.id = "eb-cap-template".to_string();
+        let fresh = db
+            .capture_annotation_to_source_note(&again, Some("Template body"))
+            .unwrap();
+        assert_eq!(fresh.note.body_markdown, "Template body");
     }
 }

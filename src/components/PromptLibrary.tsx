@@ -17,6 +17,8 @@ import {
   variantIndices,
   type PromptFilter,
 } from '../utils/promptLibrary';
+import { resolvePromptSource } from '../utils/quickCopyIo';
+import { QuickCopyButtons } from './QuickCopyButtons';
 
 export interface PromptChange {
   promptId: string;
@@ -149,6 +151,7 @@ export function PromptLibrary({ refreshKey = 0, onEdit, onChanged }: PromptLibra
                 </small>
                 <div className="prompt-library-actions">
                   <button type="button" className="button micro" disabled={busy} onClick={() => onEdit(prompt)}>Edit</button>
+                  <QuickCopyButtons item={async () => ({ kind: 'prompt', record: prompt, source: await resolvePromptSource(prompt) })} />
                   {state === 'draft' && (
                     <button type="button" className="button micro primary" disabled={busy} onClick={() => void run({ promptId: prompt.id }, () => adoptReviewPrompt(prompt.id))}>Adopt</button>
                   )}

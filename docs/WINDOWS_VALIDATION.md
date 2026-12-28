@@ -69,6 +69,26 @@ once, with no duplicate prompt on a second open.
 | O8 | Several files selected at once | | |
 | O9 | A missing file, a non-PDF renamed `.pdf`, a password-protected PDF: each gives a clear message | | |
 
+### Links
+
+The released app owns `mereth://`. The test app registers `mereth-test://`
+instead, so use that here: change the scheme of a link copied with **Quick
+Copy**, then paste it into the Run box (Win+R) or click it in a browser.
+
+| # | Case | Cold | Warm |
+| --- | --- | --- | --- |
+| L1 | Link to a highlight opens its document with the highlight in view | | |
+| L2 | Link to a document and page, to a note and to a review prompt each open the right one | | |
+| L3 | The same note link again, after selecting another note, selects the linked note | | |
+| L4 | Link to a missing document, note, prompt or highlight gives a clear message | | |
+| L5 | `mereth-test://document/..%5C..%5Cfile.pdf` is refused and opens nothing | | |
+| L6 | With the window minimised, a link restores it; no second window appears | | |
+
+| # | Check | Result |
+| --- | --- | --- |
+| L7 | After installing, `HKCU\Software\Classes\mereth-test` points at the test app and `HKCU\Software\Classes\mereth` is unchanged | |
+| L8 | Uninstalling the test app removes `mereth-test` only | |
+
 ## 3. Exports and safety
 
 | # | Check | Result |

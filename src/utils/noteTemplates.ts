@@ -27,36 +27,19 @@ export interface NoteFrontMatter {
 export type TemplateVariableValue = string | number | string[] | undefined | null;
 export type TemplateVariableMap = Record<string, TemplateVariableValue>;
 
-export const DEFAULT_SOURCE_TEMPLATE = `---
-title: "{{title}}"
-type: "source"
-document_id: "{{document_id}}"
-source_title: "{{source_title}}"
-source_author: "{{source_author}}"
-source_year: {{source_year}}
-doi: "{{doi}}"
-tags: {{tags_json}}
----
+/*
+ * The source, concept and annotation defaults are what a user's template starts
+ * from (templateStore.ts). They carry no front matter: export writes it from the
+ * note record, and in a note body it would show as text.
+ */
+export const DEFAULT_SOURCE_TEMPLATE = `# {{source_title}}
 
-# Source Note: {{title}}
+*By {{source_author}}*
 
-**Reference:** {{citation_formatted}}
-**Document:** [Open in Mereth Reader]({{mereth_document_url}})
-
-## Summary & Core Claims
-- 
-
-## Evidence & Key Passages
-{{evidence_blocks}}
+## Excerpts & Notes
 `;
 
-export const DEFAULT_CONCEPT_TEMPLATE = `---
-title: "{{title}}"
-type: "concept"
-tags: {{tags_json}}
----
-
-# {{title}}
+export const DEFAULT_CONCEPT_TEMPLATE = `# {{title}}
 
 ## Core Thesis
 
@@ -79,11 +62,8 @@ tags: []
 
 `;
 
-export const DEFAULT_EVIDENCE_BLOCK_TEMPLATE = `> {{quote}}
-> — {{citation_formatted}} [Mereth Link]({{mereth_annotation_url}})
-
-{{comment}}
-`;
+/** The quotation, citation and link are fields of the evidence block itself. */
+export const DEFAULT_EVIDENCE_BLOCK_TEMPLATE = `{{comment}}`;
 
 /**
  * Returns the default template string for a given template type.
