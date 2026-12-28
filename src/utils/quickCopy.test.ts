@@ -11,7 +11,7 @@ describe('Quick Copy (FR-14.1)', () => {
     expect(output).toContain('> Retrieval practice improves delayed retention.');
     expect(output).toContain('**User comment:** Use this in the review note.');
     expect(output).toContain('Karpicke (2008), p. 5');
-    expect(output).toContain('mereth://document/doc-1?page=4&annotation=ann-1');
+    expect(output).toContain('mereth://document/doc-1?page=5&annotation=ann-1');
   });
 
   it('uses explicit labels in plain text', () => {

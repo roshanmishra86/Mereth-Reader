@@ -45,7 +45,7 @@ function reference(source: QuickCopySource): string {
 }
 
 function deepLink(source: QuickCopySource): string | null {
-  if (source.documentId) return buildMerethDeepLink('document', source.documentId, { page: source.pageIndex ?? undefined, annotation: source.annotationId ?? undefined });
+  if (source.documentId) return buildMerethDeepLink('document', source.documentId, { page: source.pageIndex != null ? source.pageIndex + 1 : undefined, annotation: source.annotationId ?? undefined });
   if (source.noteId) return buildMerethDeepLink('note', source.noteId);
   return null;
 }

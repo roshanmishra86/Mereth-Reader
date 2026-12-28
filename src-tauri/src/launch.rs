@@ -88,19 +88,58 @@ pub fn normalize_and_validate_launch_path(input_path: &str) -> LaunchValidationR
     }
 }
 
+/// The released app registers `mereth`; the test build registers `mereth-test`,
+/// so that installing it never claims the released app's links.
+const LINK_SCHEMES: [&str; 2] = ["mereth", "mereth-test"];
+const MAX_LINK_LENGTH: usize = 2048;
+const MAX_ID_LENGTH: usize = 128;
+
+/// The text after `{scheme}:`, if the argument uses one of our schemes.
+fn after_link_scheme(arg: &str) -> Option<&str> {
+    let (scheme, rest) = arg.split_once(':')?;
+    LINK_SCHEMES
+        .iter()
+        .any(|known| scheme.eq_ignore_ascii_case(known))
+        .then_some(rest)
+}
+
+/// An ID is only ever a database key. Rejecting separators and `%` keeps a link
+/// from smuggling a path through it.
+fn is_link_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ID_LENGTH
+        && !id.chars().all(|c| c == '.')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c))
+}
+
+/// Keeps a hostile link from flooding or reformatting an error message.
+fn printable(text: &str) -> String {
+    let mut shown: String = text.chars().filter(|c| !c.is_control()).take(120).collect();
+    if text.chars().count() > 120 {
+        shown.push('…');
+    }
+    shown
+}
+
 /// Parses and validates deep links of the scheme `mereth://` (PRD §14.2 & OQ-1).
 ///
 /// Supported formats:
 /// - `mereth://document/{id}?page={page}&annotation={annotationId}`
 /// - `mereth://note/{id}`
 /// - `mereth://review/{id}`
+///
+/// Links are untrusted input, from any web page or file. A route can only name
+/// library records to show: it carries no path, command or change.
 pub fn parse_deep_link(url_str: &str) -> Result<DeepLinkRoute, String> {
     let trimmed = url_str.trim();
-    if !trimmed.to_lowercase().starts_with("mereth://") {
-        return Err("Invalid scheme: must start with mereth://".into());
+    if trimmed.len() > MAX_LINK_LENGTH {
+        return Err("Deep link is too long".into());
     }
-
-    let rest = &trimmed[9..];
+    let rest = after_link_scheme(trimmed)
+        .and_then(|rest| rest.strip_prefix("//"))
+        .ok_or("Invalid scheme: must start with mereth://")?;
     if rest.is_empty() {
         return Err("Empty deep link target".into());
     }
@@ -116,7 +155,10 @@ pub fn parse_deep_link(url_str: &str) -> Result<DeepLinkRoute, String> {
 
     let kind = path_segments[0].to_lowercase();
     if kind != "document" && kind != "note" && kind != "review" {
-        return Err(format!("Unsupported deep link target kind: '{}'", kind));
+        return Err(format!(
+            "Unsupported deep link target kind: '{}'",
+            printable(&kind)
+        ));
     }
 
     if path_segments.len() < 2 {
@@ -124,6 +166,9 @@ pub fn parse_deep_link(url_str: &str) -> Result<DeepLinkRoute, String> {
     }
 
     let id = path_segments[1].to_string();
+    if path_segments.len() > 2 || !is_link_id(&id) {
+        return Err("Invalid ID in deep link".into());
+    }
     let mut page: Option<u32> = None;
     let mut annotation_id: Option<String> = None;
 
@@ -141,6 +186,9 @@ pub fn parse_deep_link(url_str: &str) -> Result<DeepLinkRoute, String> {
                     }
                     "annotation" | "annotation_id" | "annotationid" => {
                         if !v.is_empty() {
+                            if !is_link_id(v) {
+                                return Err("Invalid annotation ID in deep link".into());
+                            }
                             annotation_id = Some(v.to_string());
                         }
                     }
@@ -168,7 +216,15 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
 pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRoute {
     // OQ-18 single window rule: routing launch arguments (file path or mereth:// deep link)
     // to single instance window.
-    let relevant_args = args.iter().skip(1);
+    let mut relevant_args: Vec<&String> = args.iter().skip(1).collect();
+    // A protocol handler passes the link as an argument. A crafted link holding a
+    // quote could add more, so once there is a link no file argument is read.
+    if relevant_args
+        .iter()
+        .any(|arg| after_link_scheme(arg.trim()).is_some())
+    {
+        relevant_args.retain(|arg| after_link_scheme(arg.trim()).is_some());
+    }
     // Kept while scanning: a later valid argument still wins over an earlier bad one.
     let mut error: Option<String> = None;
 
@@ -176,7 +232,7 @@ pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRout
         let trimmed = arg.trim();
         // `join` keeps an absolute argument unchanged.
         let resolved = cwd.join(trimmed);
-        if trimmed.to_lowercase().starts_with("mereth://") {
+        if after_link_scheme(trimmed).is_some() {
             match parse_deep_link(trimmed) {
                 Ok(deep_link) => {
                     return SingleInstanceRoute {
@@ -188,7 +244,8 @@ pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRout
                     };
                 }
                 Err(reason) => {
-                    error.get_or_insert(format!("Could not open {trimmed}: {reason}"));
+                    let link = printable(trimmed);
+                    error.get_or_insert(format!("Could not open {link}: {reason}"));
                 }
             }
         } else if trimmed.to_lowercase().ends_with(".pdf") {
@@ -414,5 +471,54 @@ mod tests {
             .error
             .unwrap()
             .contains("Only PDF files are supported"));
+    }
+
+    #[test]
+    fn test_parse_deep_link_rejects_anything_but_a_record_id() {
+        for url in [
+            "mereth://document/..%2F..%2Fetc",
+            "mereth://document/C:%5Cbook.pdf",
+            "mereth://document/C:\\book.pdf",
+            "mereth://document/a/b",
+            "mereth://note/..",
+            "mereth://note/a b",
+            "mereth://note/n1\" \"x.pdf",
+            "mereth://document/d1?annotation=../x",
+            "mereth:note/n1",
+            "mereth-other://note/n1",
+        ] {
+            assert!(parse_deep_link(url).is_err(), "{url}");
+        }
+        assert!(parse_deep_link(&format!("mereth://note/{}", "a".repeat(129))).is_err());
+        assert!(parse_deep_link(&format!("mereth://note/n1?x={}", "a".repeat(2048))).is_err());
+        assert_eq!(
+            parse_deep_link("MERETH://Note/n1/").unwrap().id,
+            "n1".to_string()
+        );
+        assert_eq!(parse_deep_link("mereth-test://note/n1").unwrap().id, "n1");
+    }
+
+    #[test]
+    fn test_a_command_line_with_a_link_never_yields_a_file() {
+        let file = NamedTempFile::with_suffix(".pdf").unwrap();
+        let path = file.path().to_str().unwrap();
+        for link in ["mereth://bad", "mereth:x.pdf", "mereth-test://bad"] {
+            for args in [["app", link, path], ["app", path, link]] {
+                let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+                let route = route_launch_args(&args);
+                assert!(route.target_document_path.is_none(), "{args:?}");
+                assert!(route.deep_link.is_none());
+                assert!(route.error.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn test_link_errors_do_not_echo_unbounded_input() {
+        let link = format!("mereth://note/{}\n", "a ".repeat(5000));
+        let args = vec!["app".to_string(), link];
+        let error = route_launch_args(&args).error.unwrap();
+        assert!(error.len() < 250, "{error}");
+        assert!(!error.contains('\n'));
     }
 }

@@ -1,5 +1,6 @@
 {
   "productName": "Mereth Reader Test",
   "identifier": "dev.mereth.reader.test",
-  "bundle": { "createUpdaterArtifacts": false }
+  "bundle": { "createUpdaterArtifacts": false },
+  "plugins": { "deep-link": { "desktop": { "schemes": ["mereth-test"] } } }
 }
