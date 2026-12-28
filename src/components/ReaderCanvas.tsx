@@ -17,6 +17,7 @@ import { PdfPageCanvas } from './PdfPageCanvas';
 import { AnnotationRecord, PaletteEntry } from '../utils/annotationTypes';
 import { ParsedEmbeddedAnnotation } from '../utils/embeddedAnnotations';
 import { AnnotationAssetVisual } from './PageAnnotationLayer';
+import { focusScrollPosition, type SourceFocus } from '../utils/annotationFocus';
 
 interface ReaderCanvasProps {
   doc: pdfjsLib.PDFDocumentProxy;
@@ -51,7 +52,13 @@ interface ReaderCanvasProps {
   onOpenEmbeddedImport?: () => void;
   onNavigateLink?: (pageNumber: number) => void;
   onExternalLink?: (url: string) => void;
+  /** Centre and briefly emphasize this annotation (FR-10.2). */
+  focusRequest?: SourceFocus | null;
+  onFocusHandled?: () => void;
 }
+
+/** How long a followed annotation stays emphasized. */
+export const FOCUS_EMPHASIS_MS = 2400;
 
 interface RowLayout {
   leftPage: number;
@@ -101,6 +108,8 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     onOpenEmbeddedImport,
     onNavigateLink,
     onExternalLink,
+    focusRequest,
+    onFocusHandled,
   } = props;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -328,6 +337,50 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     }
   }, [viewportSize, sizesVersion, initialScrollTop, layoutMode, rowLayouts]);
 
+  const [emphasizedId, setEmphasizedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!emphasizedId) return;
+    const timer = window.setTimeout(() => setEmphasizedId(null), FOCUS_EMPHASIS_MS);
+    return () => window.clearTimeout(timer);
+  }, [emphasizedId, focusRequest?.nonce]);
+
+  // Source link: centre the annotation. Declared after the page-navigation and
+  // restore effects so it has the last word, and re-applied while the layout is
+  // still estimated, until the target page has been measured.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!focusRequest || !el || el.clientHeight <= 0) return;
+    let found: AnnotationRecord | undefined;
+    for (const list of annotationsByPage?.values() ?? []) {
+      found = list.find((item) => item.id === focusRequest.annotationId);
+      if (found) break;
+    }
+    if (!found) return;
+    const page = found.page_index + 1;
+    const row = rowLayouts.find((r) => r.leftPage === page || r.rightPage === page);
+    if (!row) return;
+    const baseOf = (n: number) => baseSizesRef.current.get(n) ?? representativeSize;
+    const widthOf = (n: number) => rotatePageSize(baseOf(n), rotation).width * scale;
+    const rows_ = el.querySelector<HTMLElement>('.reader-rows');
+    const pageOffset = row.rightPage === page ? widthOf(row.leftPage) + SPREAD_GAP_PX : 0;
+    const position = focusScrollPosition({
+      rects: found.rects,
+      pageBaseSize: baseOf(page),
+      scale,
+      rotation,
+      pageTop: (rows_?.offsetTop ?? 0) + row.top,
+      pageLeft: (rows_?.offsetLeft ?? 0) + (maxRowWidth - row.width) / 2 + pageOffset,
+      viewport: { width: el.clientWidth, height: el.clientHeight },
+    });
+    el.scrollTop = position.top;
+    el.scrollLeft = position.left;
+    setScrollTop(position.top);
+    anchorRef.current = { page: row.leftPage, percentDown: (position.top - row.top) / (row.height || 1) };
+    explicitNavRequestRef.current = true;
+    setEmphasizedId(found.id);
+    if (baseSizesRef.current.has(page)) onFocusHandled?.();
+  }, [focusRequest?.nonce, rowLayouts, annotationsByPage, viewportSize]);
+
   // Measure each rendered page, converted back to its natural size at scale 1
   // (rotation swap is an involution, so re-applying it un-rotates).
   const handlePageRendered = useCallback(
@@ -360,6 +413,9 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
       ref={scrollRef}
       onScroll={handleScroll}
       onCopy={onCopySelection}
+      // Once the user scrolls or clicks, stop repositioning.
+      onWheel={focusRequest ? onFocusHandled : undefined}
+      onPointerDown={focusRequest ? onFocusHandled : undefined}
     >
       <div
         className="reader-rows"
@@ -384,6 +440,7 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
                 baseSize={baseSizesRef.current.get(row.leftPage) ?? representativeSize}
                 annotationAssets={annotationAssets}
                 selectedAnnotationId={selectedAnnotationId}
+                emphasizedAnnotationId={emphasizedId}
                 palette={palette}
                 onSelectAnnotation={onSelectAnnotation}
                 embeddedItems={embeddedByPage?.get(row.leftPage)}
@@ -402,6 +459,7 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
                   baseSize={baseSizesRef.current.get(row.rightPage) ?? representativeSize}
                   annotationAssets={annotationAssets}
                   selectedAnnotationId={selectedAnnotationId}
+                  emphasizedAnnotationId={emphasizedId}
                   palette={palette}
                   onSelectAnnotation={onSelectAnnotation}
                   embeddedItems={embeddedByPage?.get(row.rightPage)}
