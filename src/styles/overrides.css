@@ -133,6 +133,9 @@
   color: var(--color-text-muted);
 }
 
+.evidence-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.evidence-card-controls { display: flex; flex: none; align-items: center; gap: 4px; }
+.evidence-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .evidence-card-colour { display: inline-flex; align-items: center; gap: 4px; }
 .evidence-card-colour i { display: inline-block; width: 8px; height: 8px; border: 1px solid var(--color-divider); }
 
