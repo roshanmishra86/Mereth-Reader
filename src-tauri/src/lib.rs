@@ -1113,11 +1113,12 @@ fn db_add_evidence_block(
 #[tauri::command]
 fn db_capture_annotation_to_source_note(
     block: EvidenceBlock,
+    note_body: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CaptureToSourceNoteResult, String> {
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.capture_annotation_to_source_note(&block)
+    db.capture_annotation_to_source_note(&block, note_body.as_deref())
 }
 
 #[tauri::command]
@@ -1437,6 +1438,7 @@ fn db_export_markdown_package(
     app_handle: tauri::AppHandle,
     destination_dir: String,
     approved_fingerprint: Option<String>,
+    selection: Option<export::markdown::ExportSelection>,
     state: State<'_, AppState>,
     cancel: State<'_, ExportCancel>,
 ) -> Result<export::markdown::MarkdownPackageManifest, String> {
@@ -1446,11 +1448,12 @@ fn db_export_markdown_package(
         .map_err(|e| e.to_string())?;
     let db = export_database(&state)?;
     with_export_control(&app_handle, &cancel, |control| {
-        export::markdown::export_markdown_package_with(
+        export::markdown::export_markdown_selection_with(
             &db,
             &app_dir,
             &destination_dir,
             approved_fingerprint.as_deref(),
+            &selection.unwrap_or_default(),
             control,
         )
     })
@@ -1552,7 +1555,31 @@ fn cmd_open_external_url(url: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+
+    // OQ-18 (single-instance window): enforce one application instance and route
+    // launch arguments — "Open with", a mereth:// link or a second invocation —
+    // to the existing window on the `launch-route` event. It must be the first
+    // plugin registered. Links are routed from `argv` here and in
+    // `cmd_get_initial_launch_route`, so the plugin's `deep-link` feature and
+    // events are not used: they would deliver each link a second time.
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let route = route_launch_args_from(&argv, std::path::Path::new(&cwd));
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+                let _ = window.emit("launch-route", route.clone());
+            }
+        }));
+    }
+
+    builder = builder
+        // Its configured schemes are what the NSIS installer registers. The
+        // webview is granted none of its commands.
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             db: Mutex::new(None),
@@ -1709,23 +1736,9 @@ pub fn run() {
             }
         });
 
-    // OQ-18 (single-instance window): enforce one application instance and route
-    // launch arguments — e.g. "Open with" from the OS, or a second invocation —
-    // to the existing window instead of spawning a second process. The resolved
-    // document path is emitted to the frontend on the `launch-route` event so the
-    // reader can load it in a new tab. This wires the R0.6 single-instance routing
-    // that previously existed only as untested Rust logic.
     #[cfg(desktop)]
     {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            let route = route_launch_args_from(&argv, std::path::Path::new(&cwd));
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-                let _ = window.emit("launch-route", route.clone());
-            }
-        }));
     }
 
     builder
