@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnnotationRecord, PaletteEntry, paletteLabelFor } from '../utils/annotationTypes';
 import { annotationCopyText, formatAnnotationQuotation } from '../utils/annotationText';
+import type { QuickCopySource } from '../utils/quickCopy';
+import { QuickCopyButtons } from './QuickCopyButtons';
 
 interface AnnotationEditorProps {
   annotation: AnnotationRecord;
   palette: PaletteEntry[];
+  /** The book, for the source reference in copies. */
+  source?: QuickCopySource;
   busy?: boolean;
   onSave: (id: string, color: string, comment: string, tags: string[]) => void;
   onTrash: (id: string) => void;
@@ -21,7 +25,7 @@ interface AnnotationEditorProps {
  * colour chips come from the user's configured palette. FR-9.8: Trash moves
  * the row to the recoverable trash; Undo lives at the session level.
  */
-export function AnnotationEditor({ annotation, palette, busy, onSave, onTrash, onRemember, onAddEvidence }: AnnotationEditorProps) {
+export function AnnotationEditor({ annotation, palette, source, busy, onSave, onTrash, onRemember, onAddEvidence }: AnnotationEditorProps) {
   const [color, setColor] = useState(annotation.color);
   const [comment, setComment] = useState(annotation.comment);
   const [tagsText, setTagsText] = useState(annotation.tags.join(', '));
@@ -105,6 +109,10 @@ export function AnnotationEditor({ annotation, palette, busy, onSave, onTrash, o
           disabled={busy}
         />
       </label>
+
+      <div className="badges-row">
+        <QuickCopyButtons key={annotation.id} item={() => ({ kind: 'annotation', record: annotation, source })} />
+      </div>
 
       <div className="popup-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
         <div style={{ display: 'flex', gap: '6px' }}>
