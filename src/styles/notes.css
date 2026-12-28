@@ -1,0 +1,78 @@
+/* Knowledge read/edit workspace — based on the supplied Stitch HTML. */
+.knowledge-workspace { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 250px minmax(520px, 1fr) 320px; overflow: hidden; background: var(--color-bg); }
+.knowledge-navigation { min-height: 0; display: flex; flex-direction: column; overflow: auto; border-right: 1px solid var(--color-divider-soft); background: color-mix(in srgb, var(--color-surface) 74%, var(--color-bg)); }
+.knowledge-nav-block { padding: 17px 14px 7px; }.knowledge-nav-block.grow { flex: 1; padding-top: 12px; }
+.knowledge-nav-block h3, .knowledge-details h3 { margin: 0 0 9px; color: var(--color-text-muted); font-size: 9px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+.knowledge-nav-block > button, .knowledge-note-list button { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 30px; padding: 7px 9px; border: 0; border-left: 2px solid transparent; border-radius: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.knowledge-nav-block > button:hover, .knowledge-note-list button:hover { background: var(--color-neutral-300); }.knowledge-nav-block > button.active, .knowledge-note-list button.active { border-left-color: var(--color-accent); background: var(--color-accent-tint); color: var(--color-accent-700); }
+.knowledge-nav-block button small { color: var(--color-text-muted); font-size: 9px; }.nav-section-title { display: flex; justify-content: space-between; }
+.knowledge-search { display: block; margin-bottom: 8px; }.knowledge-search > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }.knowledge-search input { width: 100%; padding: 7px 9px; border: 1px solid var(--color-divider-soft); border-radius: 0; background: var(--color-bg); color: inherit; font-size: 10px; outline: 0; }.knowledge-search input:focus { border-color: var(--color-accent); }
+.knowledge-trash-policy { margin: 0 0 10px; padding: 9px; border-top: 1px solid var(--color-divider); border-bottom: 1px solid var(--color-divider-soft); color: var(--color-text-muted); font-size: 11px; line-height: 1.45; }
+.knowledge-note-list { display: grid; gap: 2px; }.knowledge-note-list .note-row { display: grid; justify-content: stretch; }.knowledge-note-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }.knowledge-note-list small { margin-top: 2px; }
+.knowledge-document { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--color-bg); }.knowledge-document-bar { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 9px 24px; border-bottom: 1px solid var(--color-divider-soft); }.knowledge-document-bar > div:first-child { display: flex; gap: 16px; align-items: baseline; }.knowledge-document-bar b { font-size: 12px; }.knowledge-document-bar span { color: var(--color-text-muted); font-size: 10px; }.knowledge-create-actions { display: flex; gap: 6px; }
+.knowledge-document .note-reading { padding: 26px 40px 70px !important; }.knowledge-document .note-reading > div:first-of-type { max-width: 950px; margin-inline: auto; }.knowledge-document .note-reading input[type="text"] { font-size: clamp(23px, 2.3vw, 31px) !important; letter-spacing: -.035em; border-bottom: 0 !important; }.knowledge-document .note-reading textarea { min-height: 480px !important; padding: 26px 0 !important; border: 0 !important; border-top: 1px solid var(--color-divider-soft) !important; background: transparent !important; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; font-size: 13px !important; line-height: 1.78 !important; resize: none !important; }
+.knowledge-document .note-markdown-rendered { min-height: 430px !important; padding: 22px 0 !important; border: 0 !important; border-top: 1px solid var(--color-divider-soft) !important; background: transparent !important; }.knowledge-document .note-markdown-rendered h2 { margin-top: 28px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; }.knowledge-document .note-markdown-rendered p, .knowledge-document .note-markdown-rendered li { max-width: 75ch; font-size: 13px; line-height: 1.65; }
+.knowledge-document .note-reading > section { display: block; max-width: 950px; margin-inline: auto; width: 100%; }
+.markdown-toolbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 3px; padding: 8px 0; border-top: 1px solid var(--color-divider-soft); border-bottom: 1px solid var(--color-divider-soft); background: var(--color-bg); }
+.markdown-toolbar button { min-height: 28px; padding: 5px 8px; border: 0; border-radius: 0; background: transparent; color: var(--color-text); cursor: pointer; font: inherit; font-size: 10px; }.markdown-toolbar button:hover { background: var(--color-neutral-300); }.markdown-toolbar > span { width: 1px; height: 18px; margin: 0 5px; background: var(--color-divider-soft); }
+.note-action-button { min-height: 28px; padding: 4px 8px; font-size: 10.5px; line-height: 1; }.note-action-button.danger-text { color: var(--color-accent-700); }
+.markdown-editor-shell { position: relative; }
+.wiki-link-suggestions { position: absolute; z-index: 4; top: 42px; left: 12px; width: min(390px, calc(100% - 24px)); max-height: 310px; overflow: auto; border: 1px solid var(--color-divider); border-top: 2px solid var(--color-accent); background: var(--color-surface); box-shadow: 0 6px 18px rgba(45, 43, 43, 0.20); }
+.wiki-link-suggestions header { position: sticky; top: 0; display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--color-divider-soft); background: var(--color-surface); }.wiki-link-suggestions header b { font-size: 11px; }.wiki-link-suggestions header span { color: var(--color-text-muted); font-size: 9px; }
+.wiki-link-suggestions button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--color-divider-soft); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }.wiki-link-suggestions button:hover, .wiki-link-suggestions button.active { background: var(--color-bg); }.wiki-link-suggestions button.active { box-shadow: inset 2px 0 var(--color-accent); }.wiki-link-suggestions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; }.wiki-link-suggestions button small { color: var(--color-text-muted); font-size: 9px; text-transform: capitalize; }.wiki-link-suggestions > p { margin: 0; padding: 16px 10px; color: var(--color-text-muted); font-size: 10px; }
+.note-markdown-rendered .wiki-link { color: var(--color-accent-700); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }.note-markdown-rendered .wiki-link:hover { color: var(--color-accent); }
+.note-word-count { display: flex; justify-content: flex-end; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--color-divider-soft); color: var(--color-text-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+.knowledge-details { min-height: 0; overflow: auto; border-left: 1px solid var(--color-divider-soft); background: color-mix(in srgb, var(--color-surface) 74%, var(--color-bg)); }.knowledge-details > header { position: sticky; top: 0; z-index: 2; padding: 16px; border-bottom: 1px solid var(--color-divider-soft); background: var(--color-surface); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }.knowledge-details > section { padding: 17px 16px; border-bottom: 1px solid var(--color-divider-soft); }
+.review-state-card { padding: 12px; border: 1px solid var(--color-divider-soft); border-radius: 0; background: var(--color-bg); }.review-state-card > b { font-size: 12px; }.review-state-card p, .knowledge-source-list > p { color: var(--color-text-muted); font-size: 10px; line-height: 1.5; }
+.knowledge-source-list { display: grid; gap: 7px; max-height: 420px; overflow-y: auto; padding-right: 2px; }
+.knowledge-source-card { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--color-divider-soft); border-left: 2px solid var(--annotation-claim); border-radius: 0; background: var(--color-bg); color: inherit; text-align: left; }
+.knowledge-source-card:hover { border-color: var(--color-divider); }
+.knowledge-source-jump { display: grid; gap: 3px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.knowledge-source-jump:hover b { color: var(--color-accent-700); }
+.knowledge-source-card b { font-size: 10px; }
+.knowledge-source-card small { color: var(--color-text-muted); font-size: 9px; }
+.knowledge-source-card q { margin-top: 3px; font-size: 10px; line-height: 1.45; }
+.knowledge-source-comment { margin: 3px 0 0; font-size: 9.5px; line-height: 1.4; color: var(--color-text-muted); white-space: pre-wrap; }
+.knowledge-source-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--color-divider-soft); }
+.knowledge-source-actions button { font-size: 9px; padding: 2px 6px; }
+.knowledge-source-comment-editor textarea { width: 100%; padding: 5px; font-size: 10px; border: 1px solid var(--color-divider-soft); border-radius: 3px; background: var(--color-bg); color: var(--color-text); }
+.knowledge-source-list > button { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--color-divider-soft); border-left: 2px solid var(--annotation-claim); border-radius: 4px; background: var(--color-bg); color: inherit; text-align: left; cursor: pointer; }
+.knowledge-source-list > button:hover { border-color: var(--color-divider); }
+.knowledge-relationships .relationship-help { margin: -2px 0 14px; color: var(--color-text-muted); font-size: 10px; line-height: 1.45; }
+.knowledge-relationships label > span { display: block; margin-bottom: 5px; color: var(--color-text-muted); font-size: 9px; }
+.knowledge-relationships label > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+.knowledge-relationships select { min-width: 0; height: 30px; padding: 0 7px; border: 1px solid var(--color-divider-soft); border-radius: 0; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 10px; }
+.relationship-group { margin-top: 16px; }.relationship-group > b { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid var(--color-divider-soft); font-size: 10px; }.relationship-group > b small { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.relationship-group > button { display: grid; gap: 3px; width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid var(--color-divider-soft); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }.relationship-group > button:hover span { color: var(--color-accent-700); }.relationship-group > button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }.relationship-group > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 700; }.relationship-group > button small, .relationship-group > p { margin: 0; color: var(--color-text-muted); font-size: 9px; line-height: 1.4; }
+.knowledge-details dl { margin: 0; }.knowledge-details dl div { display: grid; grid-template-columns: 78px 1fr; gap: 8px; padding: 4px 0; font-size: 10px; }.knowledge-details dt { color: var(--color-text-muted); }.knowledge-details dd { margin: 0; text-transform: capitalize; }.knowledge-delete { margin: 16px; padding: 6px 0; border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; font-size: 11px; }.knowledge-details-empty { padding: 18px; color: var(--color-text-muted); font-size: 11px; line-height: 1.5; }
+@media (max-width: 1180px) {
+  .knowledge-workspace { grid-template-columns: 220px minmax(480px, 1fr); }
+  .knowledge-details { display: none; }
+  .knowledge-workspace.show-details { grid-template-columns: 220px minmax(320px, 1fr) 280px; }
+  .knowledge-workspace.show-details .knowledge-details { display: block; }
+}
+@media (max-width: 760px) {
+  .knowledge-workspace { display: block; overflow: auto; }
+  .knowledge-navigation { display: none; }
+  .knowledge-document { min-height: 100%; }
+  .knowledge-document .note-reading { padding: 18px !important; }
+  .knowledge-create-actions .button:not(.primary) { display: none; }
+  .knowledge-workspace.show-details .knowledge-details { display: block; margin-top: 16px; border-top: 1px solid var(--color-divider-soft); }
+}
+@media (min-width: 1181px) {
+  .knowledge-details-toggle { display: none; }
+}
+
+/* Remove-book confirmation: explicit storage and note consequences. */
+.remove-book-dialog { width: min(500px, 100%); }
+.remove-book-dialog h2 { overflow-wrap: anywhere; }
+.remove-book-note-choice { display: grid; gap: 0; margin: 18px 0 0; padding: 0; border: 1px solid var(--color-divider); }
+.remove-book-note-choice legend { padding: 0 6px; color: var(--color-text); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.remove-book-note-choice label { display: flex; gap: 10px; min-height: 58px; padding: 10px 12px; align-items: flex-start; cursor: pointer; }
+.remove-book-note-choice label + label { border-top: 1px solid var(--color-divider); }
+.remove-book-note-choice label:has(input:checked) { background: var(--color-accent-tint); }
+.remove-book-note-choice input { margin-top: 3px; accent-color: var(--color-accent); }
+.remove-book-note-choice strong, .remove-book-note-choice small { display: block; }
+.remove-book-note-choice small { margin-top: 3px; color: var(--color-text-muted); font-size: 11px; line-height: 1.45; }
+.remove-book-warning { margin-top: 14px !important; color: var(--color-text) !important; }
+

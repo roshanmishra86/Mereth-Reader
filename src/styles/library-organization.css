@@ -1,0 +1,348 @@
+/* Library & Organization (FR-7.5) Styles */
+.library-view-container {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+.library-sidebar {
+  width: 260px;
+  min-width: 240px;
+  max-width: 300px;
+  border-right: 2px solid var(--border-color, #d0d0d0);
+  background-color: var(--color-surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.sidebar-section h4 {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.section-header-row h4 {
+  margin: 0;
+}
+
+.sidebar-nav-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 0px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sidebar-nav-item:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.sidebar-nav-item.active {
+  background-color: var(--color-accent-tint);
+  border: 1px solid var(--border-color, #a0a0a0);
+  font-weight: 600;
+}
+
+.add-col-btn {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.tags-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-pill {
+  padding: 3px 8px;
+  border: 1px solid var(--color-divider-soft);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tag-pill.selected {
+  background: var(--color-accent);
+  color: #fff;
+  border-color: var(--color-accent);
+}
+
+.library-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.library-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header-actions {
+  row-gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-box .search-input {
+  padding-right: 28px;
+  width: 190px;
+}
+
+.clear-search-btn {
+  position: absolute;
+  right: 6px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.sort-controls {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.documents-container.view-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.view-list .document-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 16px;
+  padding: 12px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider-soft);
+}
+.view-list .card-bottom-bar {
+  grid-area: 1 / 2 / 4 / 3;
+  border: 0;
+  padding: 0;
+}
+.card-meta-details { flex-wrap: wrap; overflow-wrap: anywhere; }
+.card-header-text .doc-title { font-weight: 600; font-size: 15px; }
+.library-header h2 { margin: 0 0 4px; }
+.library-sidebar .divider { width: 100%; border: 0; border-top: 1px solid var(--color-divider-soft); }
+.library-sidebar h4 { margin-top: 0; }
+
+.document-card {
+  border: 1px solid var(--color-divider-soft);
+  background-color: var(--color-surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-top-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.card-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.doc-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-title:hover {
+  color: var(--accent-red, var(--color-accent));
+}
+
+.fav-star-button {
+  background: none;
+  border: none;
+  font-size: 18px;
+  cursor: pointer;
+  color: #ccc;
+}
+
+.fav-star-button.active {
+  color: #f1c40f;
+}
+
+.card-meta-details {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.collection-badge {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-divider);
+}
+
+.tag-badge {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-divider-soft);
+}
+
+.card-bottom-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  border-top: 1px solid var(--border-color, #eee);
+  padding-top: 8px;
+}
+
+.card-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+.card-action-buttons .button.micro { min-height: 28px; padding: 4px 8px; line-height: 1; }
+
+/* Background Jobs Drawer Styles */
+.job-card {
+  border: 1px solid var(--border-color, #ccc);
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--bg-card, #fff);
+}
+
+.job-card.status-running {
+  border-left: 4px solid #3498db;
+}
+
+.job-card.status-completed {
+  border-left: 4px solid #2ecc71;
+}
+
+.job-card.status-cancelled {
+  border-left: 4px solid #e74c3c;
+}
+
+.job-progress-bar-container {
+  height: 6px;
+  background: #eee;
+  margin: 8px 0;
+  overflow: hidden;
+}
+
+.job-progress-bar-fill {
+  height: 100%;
+  background: #3498db;
+  transition: width 0.3s ease;
+}
+
+.job-progress-bar-fill.status-completed {
+  background: #2ecc71;
+}
+
+.job-progress-bar-fill.status-cancelled {
+  background: #e74c3c;
+}
+
+.job-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Form controls */
+.form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-row {
+  display: flex;
+  gap: 12px;
+}
+
+.form-row > .form-group {
+  flex: 1;
+}
+
+.checkboxes-row {
+  display: flex;
+  gap: 20px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.collections-checkbox-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--bg-sidebar, #f9f9f9);
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+}
+

@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { perfMark } from "./perf/perfMark";
-import "./styles.css";
+import "./styles/index.css";
 import {
   createNavigationHistory,
   pushNavigationHistory,

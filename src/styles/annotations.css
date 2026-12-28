@@ -1,0 +1,863 @@
+/* ============================================================
+   Task 3.4 — annotation overlays and creation UI (PRD R2 / FR-9)
+   ============================================================ */
+
+/* Durable overlay layer: rects re-derive from normalized geometry against
+   the current scale/rotation (FR-9.4). Pointer-transparent so selection and
+   scrolling pass through; interactive affordances re-enable it themselves. */
+.annotation-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.annotation-rect {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.annotation-highlight {
+  mix-blend-mode: multiply;
+}
+
+.annotation-overlay:hover .annotation-highlight,
+.annotation-highlight:focus-visible { background: var(--annotation-active-color) !important; }
+.annotation-overlay.selected .annotation-highlight { background: var(--annotation-selected-color) !important; }
+.annotation-overlay:hover .annotation-underline,
+.annotation-underline:focus-visible { border-bottom-color: var(--annotation-active-color) !important; }
+.annotation-overlay.selected .annotation-underline { border-bottom-color: var(--annotation-selected-color) !important; }
+
+.annotation-underline {
+  border-bottom: 2px solid;
+  background: transparent;
+}
+
+.annotation-overlay.selected .annotation-rect {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Annotation workspace: list-only at rest, two ruled columns over the page on selection. */
+.reader-layout { position: relative; }
+.right-pane.detail-open { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(840px, calc(100% - 180px)); }
+.right-resizer:has(+ .right-pane.detail-open) { width: 289px; pointer-events: none; }
+.right-pane.detail-open .annotation-list { width: 320px; height: calc(100% - 33px); overflow-y: auto; border-right: 2px solid var(--color-divider); }
+.right-pane.detail-open .annotation-editor { position: absolute; top: 72px; right: 0; bottom: 0; width: calc(100% - 320px); overflow-y: auto; padding: 20px 24px; background: var(--color-bg); }
+.annotation-detail-nav { position: absolute; z-index: 2; top: 33px; right: 0; width: calc(100% - 320px); height: 39px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-surface); }
+.annotation-detail-nav button { min-height: 30px; border: 0; background: transparent; cursor: pointer; }
+.annotation-detail-nav button:last-child { margin-left: auto; font-size: 20px; }
+.document-note-workspace { height: calc(100% - 33px); }
+.document-note-list { width: 320px; height: 100%; overflow-y: auto; border-right: 2px solid var(--color-divider); }
+.document-note-row { display: grid; gap: 4px; width: 100%; padding: 12px; border: 0; border-bottom: 1px solid var(--color-divider-soft); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.document-note-row:hover, .document-note-row.active { background: var(--color-surface); }
+.document-note-row.active { box-shadow: inset 3px 0 var(--color-accent); }
+.document-note-row small { color: var(--color-text-muted); }
+.document-note-row span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.45; }
+.note-detail-drawer { position: absolute; inset: 33px 0 0 320px; padding: 20px 24px; overflow-y: auto; background: var(--color-bg); }
+.note-detail-drawer header, .note-detail-drawer footer { display: flex; align-items: center; justify-content: space-between; color: var(--color-text-muted); }
+.note-detail-drawer header button { border: 0; background: transparent; cursor: pointer; }
+.note-drawer-header-actions, .note-drawer-footer-actions { display: flex; align-items: center; gap: 8px; }
+.note-detail-drawer h2 { margin: 28px 0 14px; }
+.note-detail-drawer textarea { width: 100%; min-height: 280px; padding: 12px; border: 1px solid var(--color-divider); background: var(--color-surface); color: inherit; font: inherit; line-height: 1.55; }
+.note-sidecar-preview { min-height: 280px; padding: 12px; border: 1px solid var(--color-divider); background: var(--color-surface); overflow-y: auto; }
+.note-detail-drawer footer { margin-top: 12px; }
+.annotation-item-main { width: 100%; }
+.annotation-item q { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+.quick-note-composer { position: absolute; z-index: 35; top: 72px; left: 50%; width: min(420px, calc(100% - 32px)); transform: translateX(-50%); border: 1px solid var(--color-divider); background: var(--color-surface); box-shadow: 0 6px 18px rgba(45,43,43,.20); }
+.quick-note-composer header { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--color-divider-soft); font-size: 11px; }
+.quick-note-composer q { display: block; max-height: 64px; overflow: hidden; padding: 8px 12px 0; color: var(--color-text-muted); font-size: 11px; }
+.quick-note-composer textarea { display: block; width: 100%; min-height: 96px; padding: 12px; resize: vertical; border: 0; background: transparent; color: var(--color-text); font: inherit; }
+.quick-note-composer textarea:focus-visible { outline: none !important; box-shadow: inset 0 0 0 1px var(--color-text); }
+.quick-note-composer footer { display: block; min-height: 28px; padding: 6px 12px; border-top: 1px solid var(--color-divider-soft); background: transparent; color: var(--color-text-muted); font-size: 10px; }
+.quick-note-composer footer span { display: inline; width: auto; height: auto; background: transparent; }
+.annotation-editor textarea:focus-visible, .annotation-editor input:focus-visible, .note-detail-drawer textarea:focus-visible { outline: 1px solid var(--color-divider); outline-offset: -1px; }
+.quick-note-toast { position: absolute; z-index: 34; right: 18px; bottom: 18px; padding: 9px 12px; border: 1px solid var(--color-divider); background: var(--color-surface); box-shadow: 0 6px 18px rgba(45,43,43,.20); font-size: 11px; }
+.pdf-link-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.pdf-link-hit { position: absolute; min-width: 8px; min-height: 8px; padding: 0; border: 0; background: transparent; pointer-events: auto; cursor: pointer; }
+.pdf-link-hit:hover { outline: 1px solid var(--color-accent); background: rgba(236,48,19,.08); }
+.pdf-link-hit:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+@media (max-width: 1024px) { .right-pane.detail-open { width: calc(100% - 66px); }.right-pane.detail-open .annotation-list { width: 300px; }.right-pane.detail-open .annotation-editor { width: calc(100% - 300px); } }
+
+/* The drawer is a document workspace, not the old inline annotation card. */
+.right-pane.detail-open .annotation-editor {
+  display: block;
+  align-content: start;
+  margin: 0;
+  border: 0;
+}
+.right-pane.detail-open .annotation-editor > .pane-heading { margin-bottom: 24px; }
+.right-pane.detail-open .annotation-editor .editor-quote { margin-bottom: 28px; }
+.right-pane.detail-open .annotation-editor .editor-field { margin: 0 0 26px; }
+.right-pane.detail-open .annotation-editor .popup-actions { margin-top: 34px; }
+
+/* Area capture crop: the stored bitmap, positioned at its stored rect. */
+.annotation-area {
+  position: absolute;
+  pointer-events: auto;
+  display: block;
+  padding: 0;
+  border: 1px solid var(--color-divider);
+  background: #fff;
+  overflow: visible;
+  cursor: pointer;
+  text-align: left;
+}
+
+.annotation-area img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.annotation-area .area-loading {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--color-neutral-500);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--color-surface);
+}
+
+.annotation-area .area-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-neutral-800);
+  font-size: 10px;
+}
+
+.annotation-area.selected {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Anchored comment pin (FR-9.1): a small marker at the anchor rect. */
+.annotation-pin {
+  position: absolute;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-bg);
+  box-shadow: 0 0 0 1px var(--color-divider), 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+
+.annotation-pin .pin-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.annotation-pin.selected {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Bookmark flag in the page's top-right corner. */
+.annotation-bookmark {
+  position: absolute;
+  z-index: 3;
+  top: 0 !important;
+  right: 0 !important;
+  left: auto;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 3px 3px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  display: grid;
+  place-items: start center;
+}
+
+.annotation-bookmark span {
+  display: block;
+  width: 14px;
+  height: 18px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  border: 1px solid rgba(0, 0, 0, 0.3);
+}
+
+.annotation-bookmark.selected span {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Compact selection popover (FR-9.2): colours, comment, one-tap actions. */
+.selection-popup {
+  position: fixed;
+  z-index: 20;
+  width: 252px;
+  padding: 10px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-divider);
+  border-top: 3px solid var(--color-accent);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  display: grid;
+  gap: 8px;
+}
+
+.popup-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.popup-close {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--color-text-muted);
+  padding: 0 2px;
+}
+
+.popup-close:hover {
+  color: var(--color-text);
+}
+
+.popup-swatches {
+  display: flex;
+  gap: 6px;
+}
+
+.popup-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.popup-swatch.selected {
+  border-color: var(--color-text);
+  outline: 1px solid var(--color-bg);
+  outline-offset: -1px;
+}
+
+.popup-swatch:disabled {
+  cursor: default;
+}
+
+.popup-color-meaning {
+  margin: -2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.popup-color-meaning strong {
+  color: var(--color-text);
+}
+
+.popup-field {
+  display: grid;
+  gap: 4px;
+}
+
+.popup-field > span {
+  color: var(--color-text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.popup-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  resize: vertical;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.popup-error {
+  margin: 0;
+  color: var(--color-accent-700);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.popup-actions .button.compact {
+  flex: 1;
+  min-width: 72px;
+}
+
+.popup-actions .button.compact:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.popup-lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.popup-lock input {
+  accent-color: var(--color-accent);
+  margin: 0;
+}
+
+/* Area capture mode: full-container drag surface (FR-9.2). */
+.area-capture-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  cursor: crosshair;
+  background: var(--color-divider-soft);
+}
+
+.area-drag-box {
+  position: absolute;
+  border: 1px solid var(--color-accent);
+  background: rgba(236, 48, 19, 0.12);
+  z-index: 16;
+  pointer-events: none;
+}
+
+/* Area capture caption prompt (FR-9.2/9.7). */
+.area-caption-popover {
+  position: absolute;
+  z-index: 21;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 300px;
+  padding: 13px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-divider);
+  border-top: 3px solid var(--color-accent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+  display: grid;
+  gap: 9px;
+}
+
+.area-caption-popover .eyebrow {
+  margin-bottom: 0;
+}
+
+.area-caption-popover .popup-actions {
+  justify-content: flex-end;
+}
+
+/* ---- Task 3.5: annotation editor, trash, palette settings (FR-9.3/9.5/9.8) ---- */
+
+.pane-heading-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pane-heading .pane-heading-actions button {
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 2px;
+}
+
+.pane-heading .pane-heading-actions button:hover:not(:disabled) {
+  background: var(--color-neutral-300);
+}
+
+.pane-heading .pane-heading-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.annotation-editor {
+  margin: 8px 12px;
+  padding: 11px;
+  border: 1px solid var(--color-divider);
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-surface);
+  display: grid;
+  gap: 10px;
+}
+
+.annotation-editor .pane-heading {
+  padding: 0;
+}
+
+.editor-quote {
+  margin: 0;
+  padding: 9px 10px;
+  border-left: 3px solid var(--annotation-evidence);
+  background: var(--color-bg);
+  color: var(--color-neutral-800);
+  font-size: 11px;
+  line-height: 1.5;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.editor-field {
+  display: grid;
+  gap: 4px;
+}
+
+.editor-field-label {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.annotation-editor textarea,
+.annotation-editor input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.annotation-editor textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.button.danger-ghost {
+  background: transparent;
+  border-color: var(--color-accent-700);
+  color: var(--color-accent-700);
+}
+
+.button.danger-ghost:hover {
+  background: #ffd9d2;
+}
+
+.button.danger {
+  background: var(--color-accent-700);
+  border-color: var(--color-accent-700);
+  color: #fff;
+}
+
+.button.danger:hover {
+  background: #921300;
+}
+
+.trash-section {
+  margin-top: 6px;
+  border-top: 2px solid var(--color-divider-soft);
+}
+
+.trash-item {
+  align-items: center;
+}
+
+.trash-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* FR-9.3 palette editor inside Settings → Annotations. */
+.palette-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--color-divider-soft);
+}
+
+.palette-row:last-of-type {
+  border-bottom: 0;
+}
+
+.palette-color-field input[type="color"] {
+  width: 34px;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.palette-label-input {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.palette-key {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+/* ---- Task 3.6: embedded (PDF-born) annotation overlays + import modal (FR-9.9) ---- */
+
+/* Source-style overlays: visually distinct from user annotations (dashed,
+   PDF's own colour, outline pins) — "still in the PDF", not "mine". */
+.embedded-annotation-layer {
+  pointer-events: none;
+}
+
+.embedded-annot-overlay {
+  pointer-events: auto;
+}
+
+.embedded-rect {
+  position: absolute;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  border-bottom: 2px dashed transparent;
+}
+
+.embedded-rect-highlight {
+  border-bottom: 2px dashed var(--color-divider);
+  outline: 1px dashed var(--color-divider);
+  border-radius: 2px;
+}
+
+.embedded-rect-highlight:hover,
+.embedded-rect-underline:hover {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.embedded-rect-underline {
+  border-bottom: 3px double var(--color-neutral-500);
+}
+
+.embedded-pin {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.embedded-pin-dot {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-neutral-500);
+  border-radius: 50%;
+  background: rgba(243, 242, 242, 0.85);
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.embedded-pin:hover .embedded-pin-dot {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Right-pane summary row (FR-9.9 entry point). */
+.embedded-summary-row {
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-divider-soft);
+  display: grid;
+  gap: 6px;
+}
+
+.embedded-summary-row small {
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+/* Import preview dialog. */
+.embedded-import-modal {
+  width: min(680px, 100%);
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+}
+
+.embedded-import-modal h2 {
+  margin: 0 0 7px;
+}
+
+.embedded-import-modal > .destination-rule {
+  margin: 10px 0 12px;
+}
+
+.embedded-import-list {
+  overflow: auto;
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.embedded-import-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 8px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--color-divider-soft);
+  background: var(--color-surface);
+}
+
+.embedded-import-row.status-duplicate {
+  border-left: 3px solid #d99b2b;
+}
+
+.embedded-import-row.status-unsupported {
+  border-left: 3px solid var(--color-neutral-500);
+  opacity: 0.75;
+}
+
+.embedded-import-row.imported {
+  border-left: 3px solid var(--annotation-evidence);
+}
+
+.embedded-import-check {
+  padding-top: 2px;
+}
+
+.embedded-import-check input {
+  accent-color: var(--color-accent);
+}
+
+.embedded-import-badge {
+  align-self: center;
+  padding: 3px 7px;
+  border: 1px solid var(--color-divider);
+  border-radius: 2px;
+  background: var(--color-bg);
+  color: var(--color-neutral-800);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.embedded-import-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.embedded-import-main b {
+  font-size: 12px;
+}
+
+.embedded-import-main small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.embedded-import-main .embedded-import-provenance {
+  color: var(--color-neutral-800);
+  font-size: 10px;
+}
+
+.embedded-import-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.embedded-import-status em {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.embedded-import-status em.ok {
+  color: #3f7d3f;
+}
+
+.embedded-import-status em.warn {
+  color: #a97910;
+}
+
+.embedded-import-status em.muted {
+  color: var(--color-neutral-500);
+}
+
+.embedded-import-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--color-divider);
+  border-radius: 2px;
+}
+
+.embedded-import-reason {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.embedded-import-summary {
+  margin-top: 10px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.embedded-import-backdrop .modal-close {
+  position: sticky;
+  top: 0;
+  float: right;
+}
+
+/* ---- Task 3.7: annotation sidebar search + filters (FR-9.6) ---- */
+.annotation-filters {
+  display: grid;
+  gap: 7px;
+  padding: 9px 10px 10px;
+  border-bottom: 1px solid var(--color-divider-soft);
+}
+
+.filter-search,
+.filter-tags,
+.filter-pages input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 11.5px;
+}
+
+.filter-search:focus,
+.filter-tags:focus,
+.filter-pages input:focus {
+  outline: 1px solid var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.filter-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--color-divider);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter-chip .annotation-swatch {
+  width: 8px;
+  height: 8px;
+  margin: 0;
+  border-radius: 0;
+}
+
+.filter-chip.on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-tint);
+  color: var(--color-text);
+}
+
+.filter-chip:focus-visible {
+  outline: 1px solid var(--color-accent);
+}
+
+.filter-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+}
+
+.filter-pages input {
+  width: 58px;
+  padding: 4px 6px;
+}
+
+.filter-status select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 10.5px;
+}
+
+.filter-clear {
+  justify-self: start;
+  border: 0;
+  background: none;
+  color: var(--color-accent-700);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.filter-empty {
+  padding: 12px;
+  margin: 0;
+}
+
