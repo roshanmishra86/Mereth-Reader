@@ -63,7 +63,10 @@ fn refuse_library_files(db: &Database, app_dir: &Path, destination: &Path) -> Re
             format!("Could not inspect export destination: {e}")
         })?));
     for document in library_documents(db)? {
-        let paths = [Some(&document.filepath), document.original_filepath.as_ref()];
+        let paths = [
+            Some(&document.filepath),
+            document.original_filepath.as_ref(),
+        ];
         let same_path = paths
             .into_iter()
             .flatten()
@@ -117,7 +120,10 @@ pub fn write_annotated_copy(db: &Database, app_dir: &Path, body: &[u8]) -> Resul
     let mut sidecar = request.sidecar;
     sidecar.insert("schema".into(), SIDECAR_SCHEMA.into());
     sidecar.insert("schema_version".into(), 1.into());
-    sidecar.insert("exported_sha256".into(), hex::encode(Sha256::digest(pdf)).into());
+    sidecar.insert(
+        "exported_sha256".into(),
+        hex::encode(Sha256::digest(pdf)).into(),
+    );
     let sidecar = serde_json::to_vec_pretty(&sidecar).map_err(|e| e.to_string())?;
 
     let existed = destination.exists();
