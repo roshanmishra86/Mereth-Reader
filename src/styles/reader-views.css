@@ -30,12 +30,8 @@
 .thumbnail-card:hover { background: var(--color-neutral-300); border-color: var(--color-accent); }
 .thumbnail-card.active { border: 2px solid var(--color-accent); background: var(--color-accent-tint); }
 .thumbnail-preview-frame { position: relative; width: 68px; height: 90px; background: #fff; border: 1px solid var(--color-divider-soft); box-shadow: 0 1px 4px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; }
-.thumbnail-paper-mock { padding: 6px; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 4px; opacity: 0.6; }
-.thumb-line { height: 3px; background: #bbb; border-radius: 1px; }
-.thumb-line.thumb-header { height: 2px; width: 50%; background: var(--color-accent-700); }
-.thumb-line.thumb-title { height: 4px; width: 85%; background: #444; }
-.thumb-line.thumb-text { width: 100%; }
-.thumb-line.thumb-text.short { width: 60%; }
+.thumbnail-canvas-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: hidden; }
+.thumbnail-canvas-slot canvas { max-width: 100%; max-height: 100%; }
 .thumbnail-page-number { position: absolute; bottom: 2px; right: 4px; font-size: 9px; font-weight: 800; background: var(--color-divider); color: #fff; padding: 1px 4px; border-radius: 2px; }
 .thumbnail-label { font-size: 10px; color: var(--color-text-muted); font-weight: 600; }
 

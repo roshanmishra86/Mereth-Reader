@@ -3417,6 +3417,7 @@ function Reader(props: ReaderProps) {
         {props.leftOpen && !props.readingOnly && (
           <>
             <LeftSidebar
+              doc={loadedPdf?.doc}
               outlineNodes={outlineNodes}
               totalPages={totalPages}
               currentPage={currentPage}
