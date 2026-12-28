@@ -166,7 +166,11 @@ for (const [k, v] of state) {
   push(`| \`${k}\` | \`${v}\` |`);
 }
 push('');
-push('> U25: the `aiOn` *prop* defaults to `true`, so the mockup opens with the Local AI chip on while the Settings page claims "Everything here is off by default". The v1 reference state is AI off and every AI surface below is R5-only (`docs/design/r5-ai-surfaces.md`).');
+if (props?.aiOn?.default === false) {
+  push('> U25 (resolved 2026-12-28): the `aiOn` *prop* now defaults to `false`, matching the Settings page copy ("Everything here is off by default"). The v1 reference state is AI off and every AI surface below is R5-only (`docs/design/r5-ai-surfaces.md`).');
+} else {
+  push('> U25: the `aiOn` *prop* defaults to `true`, so the mockup opens with the Local AI chip on while the Settings page claims "Everything here is off by default". The v1 reference state is AI off and every AI surface below is R5-only (`docs/design/r5-ai-surfaces.md`).');
+}
 push('');
 
 push('## Variation axes (Tweaks props)');

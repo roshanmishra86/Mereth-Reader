@@ -22,13 +22,12 @@ Destination conflicts, atomic writers and CSV/TSV source references are done; se
 
 ## Carried-forward UI/UX backlog
 
-These unchecked ledger items remain visible for follow-up; their full acceptance details and dated notes are preserved in the [archived task ledger](archive/2026-10-06/planned-task-list.md). Their current pass/fail status was not re-audited in full. U5 (stylesheet split into `src/styles/`) and U11 (import fingerprint and paths) were closed on 2026-12-28:
+These unchecked ledger items remain visible for follow-up; their full acceptance details and dated notes are preserved in the [archived task ledger](archive/2026-10-06/planned-task-list.md). Their current pass/fail status was not re-audited in full. U5 (stylesheet split into `src/styles/`), U11 (import fingerprint and paths), and U25 (mockup `aiOn` default aligned to `false` in the local gitignored design archive and verified with `scripts/verify_design_package.sh` and `designPackage.test.ts`) were closed on 2026-12-28:
 
 - **U19:** complete/revalidate review queue, history, and session synthesis acceptance.
 - **U20:** complete/revalidate document lifecycle and recovery acceptance.
 - **U21:** complete export/backup/restore acceptance; see the remaining data-safety items above.
 - **U23:** validate responsive layouts, scaling, keyboard reachability, and reduced motion.
-- **U25:** keep mock-up AI defaults consistent with its copy and preserve the R5-only boundary. This concerns the prototype reference and does not authorize shipping AI in v1. The prototype is not in git (`mock-up/` is ignored), so this can only be changed on the design machine.
 
 R5 AI, OCR, cross-platform packaging, and additional document formats remain deferred per the PRD; they are not active v1 work.
 

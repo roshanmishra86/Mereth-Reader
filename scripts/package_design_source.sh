@@ -35,15 +35,31 @@ trap 'rm -f mock-up/MANIFEST.sha256' EXIT
 
 # 3. Rebuild the archive deterministically (no extra attributes).
 rm -f "${ARCHIVE}"
-zip -X -r "${ARCHIVE}" mock-up > /dev/null
+if command -v zip >/dev/null 2>&1; then
+  zip -X -r "${ARCHIVE}" mock-up > /dev/null
+else
+  python3 - "${ARCHIVE}" <<'PY'
+import os, sys, zipfile
+archive = sys.argv[1]
+entries = []
+for dirpath, _, filenames in os.walk('mock-up'):
+    for fn in filenames:
+        rel = os.path.relpath(os.path.join(dirpath, fn), 'mock-up').replace(os.sep, '/')
+        entries.append(rel)
+entries.sort()
+with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+    for rel in entries:
+        zf.write(os.path.join('mock-up', rel), arcname=f'mock-up/{rel}')
+PY
+fi
 ARCHIVE_SHA="$(sha256sum "${ARCHIVE}" | cut -d' ' -f1)"
 ARCHIVE_BYTES="$(wc -c < "${ARCHIVE}" | tr -d ' ')"
 
 # 4. Record fingerprints: mockup sources, archive, screenshots, defaults.
-python3 - "${ARCHIVE}" "${ARCHIVE_SHA}" "${ARCHIVE_BYTES}" <<'PY'
-import hashlib, json, struct, sys, os
+python3 - "${STAMP}" "${ARCHIVE}" "${ARCHIVE_SHA}" "${ARCHIVE_BYTES}" <<'PY'
+import hashlib, html, json, re, struct, sys, os
 
-archive, archive_sha, archive_bytes = sys.argv[1], sys.argv[2], sys.argv[3]
+stamp, archive, archive_sha, archive_bytes = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 
 def sha256(path):
     h = hashlib.sha256()
@@ -56,6 +72,13 @@ def png_size(path):
     with open(path, 'rb') as fh:
         head = fh.read(24)
     return struct.unpack('>II', head[16:24])
+
+mockup_html = open(os.path.join('mock-up', 'Reader Prototype.dc.html'), 'r', encoding='utf-8').read()
+props_match = re.search(r'data-props="([^"]+)"', mockup_html)
+ai_on_default = False
+if props_match:
+    parsed_props = json.loads(html.unescape(props_match.group(1)))
+    ai_on_default = bool(parsed_props.get('aiOn', {}).get('default', False))
 
 screenshots = []
 for wdir in sorted(os.listdir('docs/design/screenshots')):
@@ -72,8 +95,15 @@ for wdir in sorted(os.listdir('docs/design/screenshots')):
             })
 
 sources = ['Reader Prototype.dc.html', 'support.js', '.thumbnail']
+defaults_note = (
+    'aiOn defaults to false in the mockup (U25 resolved 2026-12-28): '
+    'v1 ships with all AI surfaces absent and the reference state off.'
+    if not ai_on_default else
+    'aiOn defaults to true in the mockup (U25): v1 ships with all AI '
+    'surfaces absent and the reference state off.'
+)
 fingerprint = {
-    'capturedAt': '2026-08-17',
+    'capturedAt': stamp,
     'purpose': 'Design source of truth for Mereth Reader v1; see docs/design/README.md',
     'mockupDirectory': 'mock-up/ (gitignored at repository root)',
     'renderEngine': 'x-dc design-doc runtime (support.js)',
@@ -93,11 +123,10 @@ fingerprint = {
                     'inside each image is exactly the labelled size (1440x900 / 1024x640), '
                     'verified by the mockup\'s own "Showing:" indicator.'),
     'defaults': {
-        'dest': 'reader', 'win': '1440', 'aiOn': True, 'right': 'annotations',
+        'dest': 'reader', 'win': '1440', 'aiOn': ai_on_default, 'right': 'annotations',
         'left': 'outline', 'view': 'single', 'zoom': 'fit', 'revealed': False,
     },
-    'defaultsNote': ('aiOn defaults to true in the mockup (U25): v1 ships with all AI '
-                     'surfaces absent and the reference state off.'),
+    'defaultsNote': defaults_note,
 }
 with open('docs/design/mockup-fingerprint.json', 'w') as fh:
     json.dump(fingerprint, fh, indent=2)
