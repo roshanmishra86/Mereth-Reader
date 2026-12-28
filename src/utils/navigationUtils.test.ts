@@ -4,6 +4,7 @@ import {
   resolveNamedDestination,
   toRomanNumeral,
   formatExtendedPageLabel,
+  findPageByLabel,
 } from './navigationUtils';
 import { OutlineItem } from './pdfUtils';
 
@@ -69,5 +70,23 @@ describe('navigationUtils', () => {
     const standard = formatExtendedPageLabel(4, 10, customLabels);
     expect(standard.displayLabel).toBe('4');
     expect(standard.fullBadge).toBe('4 / 10');
+  });
+});
+
+describe('findPageByLabel (FR-8.1)', () => {
+  const labels = { 1: { customLabel: 'i' }, 2: { customLabel: 'ii' }, 3: { customLabel: '1' }, 4: { customLabel: 'A-1' } };
+
+  it('prefers the printed label over the physical number', () => {
+    expect(findPageByLabel('1', 4, labels)).toBe(3);
+    expect(findPageByLabel('ii', 4, labels)).toBe(2);
+    expect(findPageByLabel(' a-1 ', 4, labels)).toBe(4);
+  });
+
+  it('falls back to the physical number and rejects the rest', () => {
+    expect(findPageByLabel('4', 4, labels)).toBe(4);
+    expect(findPageByLabel('2', 4)).toBe(2);
+    expect(findPageByLabel('9', 4, labels)).toBeNull();
+    expect(findPageByLabel('12a', 40)).toBeNull();
+    expect(findPageByLabel('', 4, labels)).toBeNull();
   });
 });

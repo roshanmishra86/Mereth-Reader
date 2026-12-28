@@ -2,11 +2,14 @@ import { Icon } from './icons';
 import React, { useEffect, useState } from 'react';
 import type { EvidenceBlockRecord } from '../utils/evidenceTypes';
 import { readEvidenceImageDataUrl } from '../utils/evidenceIo';
+import { paletteColorFor, paletteLabelFor, type PaletteEntry } from '../utils/annotationTypes';
 
 interface EvidenceBlockCardProps {
   block: EvidenceBlockRecord;
   documentTitle?: string;
   documentAuthor?: string;
+  /** The user's semantic palette, for the colour label. */
+  palette?: PaletteEntry[];
   canMoveUp: boolean;
   canMoveDown: boolean;
   onMoveUp: () => void;
@@ -21,6 +24,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
   block,
   documentTitle,
   documentAuthor,
+  palette,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -64,7 +68,12 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
   };
 
   return (
-    <div className="evidence-card" data-testid={`evidence-block-${block.id}`}>
+    <section
+      className="evidence-card"
+      data-testid={`evidence-block-${block.id}`}
+      aria-label={`Source evidence, page ${block.page_label}`}
+      style={block.color ? { borderLeftColor: paletteColorFor(block.color, palette) } : undefined}
+    >
       <div className="evidence-card-header">
         <div className="evidence-card-meta">
           <span className="evidence-card-badge">
@@ -77,16 +86,10 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
           {documentAuthor && <span>by {documentAuthor}</span>}
           <span className="evidence-card-page">p. {block.page_label}</span>
           {block.color && (
-            <span
-              style={{
-                display: 'inline-block',
-                width: '8px',
-                height: '8px',
-                backgroundColor: block.color,
-                border: '1px solid var(--color-divider)',
-              }}
-              title={`Color: ${block.color}`}
-            />
+            <span className="evidence-card-colour">
+              <i aria-hidden="true" style={{ background: paletteColorFor(block.color, palette) }} />
+              {paletteLabelFor(block.color, palette)}
+            </span>
           )}
         </div>
 
@@ -235,6 +238,6 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </section>
   );
 };

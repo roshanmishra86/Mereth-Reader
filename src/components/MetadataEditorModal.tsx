@@ -3,8 +3,12 @@ import React, { useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { DocumentRecord } from '../utils/pdfImport';
 import { CollectionItem } from '../utils/libraryUtils';
-import { parseEmbeddedPdfInfo } from '../utils/metadataUtils';
+import { markMetadataReviewed, readPdfMetadata } from '../utils/documentMetadata';
+import { evictPdfDocument, loadPdfDocument } from '../utils/pdfViewer';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+
+// Private generations, so these loads never share the reader's cache entry.
+let extractGeneration = 2 ** 41;
 
 interface MetadataEditorModalProps {
   isOpen: boolean;
@@ -45,25 +49,25 @@ export function MetadataEditorModal({
     }
   };
 
-  const handleExtractEmbeddedMetadata = () => {
-    // Extract metadata from document info dictionary fields
-    const extracted = parseEmbeddedPdfInfo({
-      Title: doc.title,
-      Author: doc.author,
-      Subject: doc.subject,
-      Keywords: doc.keywords,
-      CreationDate: doc.creation_date,
-      doi: doc.doi,
-      isbn: doc.isbn,
-    });
-
-    if (extracted.title) setTitle(extracted.title);
-    if (extracted.author) setAuthor(extracted.author);
-    if (extracted.subject) setSubject(extracted.subject);
-    if (extracted.keywords) setKeywords(extracted.keywords);
-    if (extracted.creation_date) setCreationDate(extracted.creation_date);
-    if (extracted.doi) setDoi(extracted.doi);
-    if (extracted.isbn) setIsbn(extracted.isbn);
+  const handleExtractEmbeddedMetadata = async () => {
+    setError(null);
+    const generation = ++extractGeneration;
+    try {
+      const loaded = await loadPdfDocument(doc.id, generation);
+      if (!loaded) throw new Error('the file could not be opened');
+      const found = await readPdfMetadata(loaded.doc);
+      if (found.title) setTitle(found.title);
+      if (found.author) setAuthor(found.author);
+      if (found.subject) setSubject(found.subject);
+      if (found.keywords) setKeywords(found.keywords);
+      if (found.creation_date) setCreationDate(found.creation_date);
+      if (found.doi) setDoi(found.doi);
+      if (found.isbn) setIsbn(found.isbn);
+    } catch (err) {
+      setError(`Could not read the PDF metadata: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      evictPdfDocument(`${doc.id}:${generation}`);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -94,6 +98,7 @@ export function MetadataEditorModal({
 
     try {
       await invoke('db_update_document_metadata', { doc: updatedDoc });
+      await markMetadataReviewed(doc.id);
     } catch (err) {
       // Without Tauri (dev preview) there is no database, so the change stays in memory.
       if (isTauri()) {

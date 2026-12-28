@@ -3,8 +3,10 @@ import { OutlineTree } from './OutlineTree';
 import { ThumbnailPanel } from './ThumbnailPanel';
 import { ParsedOutlineNode, PageLabelMapping } from '../utils/navigationUtils';
 import { Icon } from './icons';
+import type * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 interface LeftSidebarProps {
+  doc?: pdfjsLib.PDFDocumentProxy;
   outlineNodes: ParsedOutlineNode[];
   totalPages: number;
   currentPage: number;
@@ -14,6 +16,7 @@ interface LeftSidebarProps {
 }
 
 export function LeftSidebar({
+  doc,
   outlineNodes,
   totalPages,
   currentPage,
@@ -51,6 +54,7 @@ export function LeftSidebar({
           />
         ) : (
           <ThumbnailPanel
+            doc={doc}
             totalPages={totalPages}
             currentPage={currentPage}
             onSelectPage={onSelectPage}
