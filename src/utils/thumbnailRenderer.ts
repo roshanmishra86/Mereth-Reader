@@ -86,11 +86,10 @@ export class ThumbnailRenderer {
       if (this.wanted.has(page)) {
         const { doc, width, height } = this.options;
         const pdfPage = await doc.getPage(page);
-        const rotation = (pdfPage.rotate ?? 0) as 0 | 90 | 180 | 270;
-        const natural = pdfPage.getViewport({ scale: 1, rotation });
+        const natural = pdfPage.getViewport({ scale: 1 });
         if (this.wanted.has(page)) {
           const scale = Math.min(width / natural.width, height / natural.height);
-          const result = await renderPdfPageToCanvas({ pdfDoc: doc, pageNumber: page, canvas, scale, rotation });
+          const result = await renderPdfPageToCanvas({ pdfDoc: doc, pageNumber: page, canvas, scale });
           rendered = result.bitmap === 'rendered';
           cancelled = result.bitmap === 'cancelled';
         } else cancelled = true;

@@ -27,7 +27,7 @@ import {
   buildImportedAnnotationRecord,
   paletteColorFor,
 } from './annotationTypes';
-import { NormalizedGeometry } from './annotationAnchor';
+import { NormalizedGeometry, storedPageRects } from './annotationAnchor';
 
 /** Raw rect as it appears in the PDF (media space, y-up). */
 export interface PdfRectBox {
@@ -50,8 +50,10 @@ export interface ParsedEmbeddedAnnotation {
   subtype: string;
   /** Zero-based physical page. */
   pageIndex: number;
-  /** One normalized rect per quad (text markup) or one from /Rect. */
+  /** One normalized rect per quad (text markup) or one from /Rect, as displayed. */
   rects: NormalizedGeometry[];
+  /** The page's own /Rotate, already applied to `rects`. */
+  pageRotate?: number;
   /** PDF /C colour as [r,g,b], 0..255, when present. */
   colorRgb: [number, number, number] | null;
   /** /Contents text, if any (the embedded note). */
@@ -246,6 +248,7 @@ export function mapPdfJsAnnotationData(
       : null;
 
   return {
+    pageRotate: page.rotate,
     sourceId: raw.id ?? `${subtype}-page-${page.pageIndex + 1}`,
     subtype,
     pageIndex: page.pageIndex,
@@ -303,8 +306,10 @@ export function classifyEmbeddedAnnotations(
     for (const record of existing) {
       if (record.deleted_at !== null) continue;
       if (record.page_index !== item.pageIndex || record.annotation_type !== mappedType) continue;
-      const covers = item.rects.some((ir) =>
-        record.rects.some((rr) => overlapRatio(ir, rr) >= threshold)
+      const pageRotate = item.pageRotate ?? 0;
+      const itemRects = storedPageRects({ rects: item.rects, provenance: 'deterministic_transform' }, pageRotate);
+      const covers = itemRects.some((ir) =>
+        storedPageRects(record, pageRotate).some((rr) => overlapRatio(ir, rr) >= threshold)
       );
       if (covers) {
         duplicate = record;

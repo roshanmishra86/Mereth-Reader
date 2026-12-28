@@ -44,7 +44,8 @@ describe('ThumbnailRenderer', () => {
     await tick();
     expect(pending.map((p) => p.page)).toEqual([7]);
     expect(pending[0].scale).toBeCloseTo(0.1);
-    expect(pending[0].rotation).toBe(90);
+    // The reader's own rotation: renderPdfPageToCanvas adds the page's /Rotate.
+    expect(pending[0].rotation).toBe(0);
     await finishNext();
     expect(shown).toHaveBeenCalledTimes(1);
     expect(pending.map((p) => p.page)).toEqual([8]);

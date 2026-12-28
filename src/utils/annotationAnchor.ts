@@ -2,7 +2,7 @@
  * Task 3.4 — durable-anchor math for annotation creation (PRD FR-9.4).
  *
  * A text annotation stores normalized 0..1 rectangles in the page's
- * UNROTATED space plus exact quote, nearby prefix/suffix, and a text-layer
+ * UNROTATED space (before both its own /Rotate and the reader's rotation) plus exact quote, nearby prefix/suffix, and a text-layer
  * checksum. The DOM selection lives in the rotated, scaled visual space, so
  * creation must convert it back to the stored space; rendering later applies
  * R0.4's `denormalizeGeometry` forward transform. The inverse implemented
@@ -99,6 +99,20 @@ export function rotatedRectToNormalized(
       break;
   }
   return { x, y, width, height };
+}
+
+/**
+ * An annotation's rects in the stored (unrotated) space. Imports of embedded
+ * PDF markup (`deterministic_transform`) are saved as the page is displayed,
+ * with its /Rotate applied, so those are turned back.
+ */
+export function storedPageRects(
+  annotation: { rects: NormalizedGeometry[]; provenance: string },
+  pageRotate: number
+): NormalizedGeometry[] {
+  if (annotation.provenance !== 'deterministic_transform') return annotation.rects;
+  const rotation = (((pageRotate % 360) + 360) % 360) as RotationDegrees;
+  return annotation.rects.map((rect) => rotatedRectToNormalized(rect, rotation));
 }
 
 /**

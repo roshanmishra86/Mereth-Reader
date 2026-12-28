@@ -2319,6 +2319,7 @@ function Reader(props: ReaderProps) {
   // ---- Task 3.4: annotation creation state (FR-9.1/FR-9.2/FR-9.4) ----
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   type CapturedSelection = SelectionPopupAnchor & {
+    rotation: RotationAngle;
     pageBox: PageBox;
     viewportRects: ViewportRect[];
     quote: string;
@@ -3124,10 +3125,12 @@ function Reader(props: ReaderProps) {
       top: maxB + 8,
       pageNumber,
       pageBox,
+      // Total rotation on screen, including the page's own /Rotate.
+      rotation: Number(pageEl.dataset.rotation ?? rotation) as RotationAngle,
       viewportRects,
       quote,
     };
-  }, [props.currentVersionId]);
+  }, [props.currentVersionId, rotation]);
 
   useEffect(() => {
     const capture = () => {
@@ -3178,7 +3181,7 @@ function Reader(props: ReaderProps) {
     setPopupBusy(true);
     setPopupError(null);
     try {
-      const normalized = mergeSelectionRects(popup.viewportRects, popup.pageBox, rotation);
+      const normalized = mergeSelectionRects(popup.viewportRects, popup.pageBox, popup.rotation);
       if (normalized.length === 0) {
         throw new Error("The selection is empty on this page.");
       }
@@ -3337,7 +3340,7 @@ function Reader(props: ReaderProps) {
         documentVersionId: props.currentVersionId,
         pageIndex: pending.pageNumber - 1,
         pageLabel: formatExtendedPageLabel(pending.pageNumber, totalPages, loadedPdf?.pageLabels).displayLabel,
-        rect: dragBoxToNormalized(box, pending.pageBox, rotation),
+        rect: dragBoxToNormalized(box, pending.pageBox, Number(pageEl.dataset.rotation ?? rotation) as RotationAngle),
         caption: areaCaption.trim(),
         color: popupColor,
       });

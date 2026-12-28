@@ -135,6 +135,23 @@ export function validateLayoutMode(
 export interface PageSize {
   width: number;
   height: number;
+  /** The page's own /Rotate, already reflected in width and height. */
+  rotate?: number;
+}
+
+/** The page's own /Rotate plus the reader's rotation, as pdf.js expects it. */
+export function effectiveRotation(pageRotate: number | undefined, userRotation: number): RotationAngle {
+  return (((((pageRotate ?? 0) + userRotation) % 360) + 360) % 360) as RotationAngle;
+}
+
+/**
+ * What stored geometry is drawn against: the page size before any rotation,
+ * and the total rotation to apply to it.
+ */
+export function pageFrame(displayed: PageSize, userRotation: RotationAngle): { size: PageSize; rotation: RotationAngle } {
+  const pageRotate = effectiveRotation(displayed.rotate, 0);
+  const { width, height } = rotatePageSize(displayed, pageRotate);
+  return { size: { width, height }, rotation: effectiveRotation(pageRotate, userRotation) };
 }
 
 /** US Letter at PDF default user units — the pre-measurement estimate. */

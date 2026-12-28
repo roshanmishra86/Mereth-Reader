@@ -50,7 +50,8 @@ describe('buildAnnotatedPdf', () => {
     expect([highlight, underline, area, note].map(subtype)).toEqual(['/Highlight', '/Underline', '/Square', '/Text']);
     // x: 50 + 0.1*600; y is measured down from the top of the crop box (850).
     expect(numbers(highlight, 'Rect')).toEqual([110, 650, 410, 690]);
-    expect(numbers(highlight, 'QuadPoints')).toEqual([110, 690, 410, 690, 110, 650, 410, 650]);
+    // Corners in reading order for a page displayed with /Rotate 90.
+    expect(numbers(highlight, 'QuadPoints')).toEqual([110, 650, 110, 690, 410, 650, 410, 690]);
     expect(highlight.lookup(PDFName.of('Contents'), PDFHexString).decodeText()).toBe('why – naïve');
     expect(highlight.get(PDFName.of('AP'))).toBeTruthy();
     expect(result.embedded).toEqual(['a1', 'a2', 'a3', 'a4']);

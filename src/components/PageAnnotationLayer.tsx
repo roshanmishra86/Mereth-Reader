@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { AnnotationRecord, PaletteEntry, paletteColorFor, paletteLabelFor, withAlpha } from '../utils/annotationTypes';
 import { denormalizeGeometry } from '../utils/annotationOverlay';
+import { storedPageRects } from '../utils/annotationAnchor';
 import { RotationAngle, PageSize } from '../utils/viewModeUtils';
 
 export interface AnnotationAssetVisual {
@@ -15,6 +16,8 @@ interface PageAnnotationLayerProps {
   annotations: AnnotationRecord[];
   /** Natural (unrotated, scale 1) page size — the denormalize base. */
   pageBaseSize: PageSize;
+  /** The page's own /Rotate; `rotation` already includes it. */
+  pageRotate?: number;
   scale: number;
   rotation: RotationAngle;
   selectedId: string | null;
@@ -38,9 +41,10 @@ function annotationPixelRects(
   annotation: AnnotationRecord,
   pageBaseSize: PageSize,
   scale: number,
-  rotation: RotationAngle
+  rotation: RotationAngle,
+  pageRotate: number
 ): PxRect[] {
-  return annotation.rects.map((rect) =>
+  return storedPageRects(annotation, pageRotate).map((rect) =>
     denormalizeGeometry(rect, {
       pageWidthPx: pageBaseSize.width,
       pageHeightPx: pageBaseSize.height,
@@ -66,6 +70,7 @@ export const PageAnnotationLayer = memo(function PageAnnotationLayer({
   pageNumber,
   annotations,
   pageBaseSize,
+  pageRotate = 0,
   scale,
   rotation,
   selectedId,
@@ -96,7 +101,7 @@ export const PageAnnotationLayer = memo(function PageAnnotationLayer({
         };
 
         if (annotation.annotation_type === 'highlight' || annotation.annotation_type === 'underline') {
-          const rects = annotationPixelRects(annotation, pageBaseSize, scale, rotation);
+          const rects = annotationPixelRects(annotation, pageBaseSize, scale, rotation, pageRotate);
           if (rects.length === 0) return null;
           const semanticLabel = paletteLabelFor(annotation.color, palette);
           const ariaLabel = `${semanticLabel} ${annotation.annotation_type} on page ${pageNumber}: "${annotation.quote}"`;
@@ -134,7 +139,7 @@ export const PageAnnotationLayer = memo(function PageAnnotationLayer({
         }
 
         if (annotation.annotation_type === 'area') {
-          const rect = annotationPixelRects(annotation, pageBaseSize, scale, rotation)[0];
+          const rect = annotationPixelRects(annotation, pageBaseSize, scale, rotation, pageRotate)[0];
           if (!rect) return null;
           const asset = assetsByAnnotationId[annotation.id];
           const caption = asset?.caption ?? '';
@@ -159,7 +164,7 @@ export const PageAnnotationLayer = memo(function PageAnnotationLayer({
         }
 
         if (annotation.annotation_type === 'comment') {
-          const rect = annotationPixelRects(annotation, pageBaseSize, scale, rotation)[0];
+          const rect = annotationPixelRects(annotation, pageBaseSize, scale, rotation, pageRotate)[0];
           if (!rect) return null;
           return (
             <button

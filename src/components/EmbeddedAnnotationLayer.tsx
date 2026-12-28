@@ -1,6 +1,7 @@
 import { memo, type CSSProperties } from 'react';
 import { ParsedEmbeddedAnnotation, mappedAnnotationTypeForSubtype, rgbToHex } from '../utils/embeddedAnnotations';
 import { denormalizeGeometry } from '../utils/annotationOverlay';
+import { storedPageRects } from '../utils/annotationAnchor';
 import { RotationAngle, PageSize } from '../utils/viewModeUtils';
 
 interface EmbeddedAnnotationLayerProps {
@@ -48,6 +49,8 @@ export const EmbeddedAnnotationLayer = memo(function EmbeddedAnnotationLayer({
         const titleBits = [item.subtype, item.pageIndex + 1];
         if (item.contents) titleBits.push(item.contents);
         if (item.author) titleBits.push(item.author);
+        // Parsed rects are as displayed; bring them back to the unrotated frame.
+        const rects = storedPageRects({ rects: item.rects, provenance: 'deterministic_transform' }, item.pageRotate ?? 0);
         const common = {
           key: item.sourceId,
           className: 'embedded-annot-overlay',
@@ -58,7 +61,7 @@ export const EmbeddedAnnotationLayer = memo(function EmbeddedAnnotationLayer({
         if (mappedType === 'highlight' || mappedType === 'underline') {
           return (
             <span {...common} key={item.sourceId}>
-              {item.rects.map((rect, i) => {
+              {rects.map((rect, i) => {
                 const px = denormalizeGeometry(rect, {
                   pageWidthPx: pageBaseSize.width,
                   pageHeightPx: pageBaseSize.height,
@@ -82,7 +85,7 @@ export const EmbeddedAnnotationLayer = memo(function EmbeddedAnnotationLayer({
         }
 
         if (mappedType === 'comment') {
-          const rect = item.rects[0];
+          const rect = rects[0];
           if (!rect) return null;
           const px = denormalizeGeometry(rect, {
             pageWidthPx: pageBaseSize.width,

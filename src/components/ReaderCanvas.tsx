@@ -5,6 +5,7 @@ import {
   buildReaderRows,
   findRowIndexForPage,
   rotatePageSize,
+  pageFrame,
   DEFAULT_PAGE_SIZE,
   ROW_GAP_PX,
   SPREAD_GAP_PX,
@@ -13,6 +14,7 @@ import {
   ReaderRow,
   RotationAngle,
 } from '../utils/viewModeUtils';
+import { storedPageRects } from '../utils/annotationAnchor';
 import { PdfPageCanvas } from './PdfPageCanvas';
 import { AnnotationRecord, PaletteEntry } from '../utils/annotationTypes';
 import { ParsedEmbeddedAnnotation } from '../utils/embeddedAnnotations';
@@ -364,10 +366,10 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     const rows_ = el.querySelector<HTMLElement>('.reader-rows');
     const pageOffset = row.rightPage === page ? widthOf(row.leftPage) + SPREAD_GAP_PX : 0;
     const position = focusScrollPosition({
-      rects: found.rects,
-      pageBaseSize: baseOf(page),
+      rects: storedPageRects(found, baseOf(page).rotate ?? 0),
+      pageBaseSize: pageFrame(baseOf(page), rotation).size,
       scale,
-      rotation,
+      rotation: pageFrame(baseOf(page), rotation).rotation,
       pageTop: (rows_?.offsetTop ?? 0) + row.top,
       pageLeft: (rows_?.offsetLeft ?? 0) + (maxRowWidth - row.width) / 2 + pageOffset,
       viewport: { width: el.clientWidth, height: el.clientHeight },
@@ -385,15 +387,16 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
   // (rotation swap is an involution, so re-applying it un-rotates).
   const handlePageRendered = useCallback(
     (pageNumber: number, rendered: PageSize) => {
-      const base = rotatePageSize(
-        { width: rendered.width / scale, height: rendered.height / scale },
-        rotation
-      );
+      const base = {
+        ...rotatePageSize({ width: rendered.width / scale, height: rendered.height / scale }, rotation),
+        rotate: rendered.rotate,
+      };
       const prev = baseSizesRef.current.get(pageNumber);
       if (
         !prev ||
         Math.abs(prev.width - base.width) > 0.5 ||
-        Math.abs(prev.height - base.height) > 0.5
+        Math.abs(prev.height - base.height) > 0.5 ||
+        prev.rotate !== base.rotate
       ) {
         baseSizesRef.current.set(pageNumber, base);
         setSizesVersion((v) => v + 1);

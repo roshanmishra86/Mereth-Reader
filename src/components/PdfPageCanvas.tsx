@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { renderPdfPageToCanvas, cancelCanvasRender, adoptCanvasPixels, releaseCanvasPixels, registerCanvasEviction, unregisterCanvasEviction } from '../utils/pdfViewer';
-import { RotationAngle, PageSize } from '../utils/viewModeUtils';
+import { RotationAngle, PageSize, pageFrame } from '../utils/viewModeUtils';
 import { AnnotationRecord, PaletteEntry } from '../utils/annotationTypes';
 import { ParsedEmbeddedAnnotation } from '../utils/embeddedAnnotations';
 import { PageAnnotationLayer, AnnotationAssetVisual } from './PageAnnotationLayer';
@@ -211,6 +211,12 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
     ? Math.floor(baseSize.height * scale)
     : undefined;
 
+  // Overlays are placed from the unrotated page plus its total rotation.
+  const frame = baseSize
+    ? pageFrame({ ...baseSize, rotate: renderedSize?.rotate ?? baseSize.rotate }, rotation)
+    : undefined;
+  const pageRotate = renderedSize?.rotate ?? baseSize?.rotate ?? 0;
+
   const wrapperStyle: CSSProperties = {
     ['--scale-factor' as string]: scale,
     ...(currentWidth && currentHeight
@@ -232,18 +238,20 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
     <div
       className="pdf-page"
       data-page-number={pageNumber}
+      data-rotation={frame?.rotation}
       style={wrapperStyle}
     >
       <canvas ref={canvasRef} className="pdf-page-canvas" style={canvasStyle} />
       <div ref={textLayerRef} className="textLayer" />
       {renderedSize && <PdfLinkLayer doc={doc} pageNumber={pageNumber} scale={scale} rotation={rotation} onNavigate={onNavigateLink} onExternalLink={onExternalLink} />}
-      {annotations && annotations.length > 0 && baseSize && (
+      {annotations && annotations.length > 0 && frame && (
         <PageAnnotationLayer
           pageNumber={pageNumber}
           annotations={annotations}
-          pageBaseSize={baseSize}
+          pageBaseSize={frame.size}
+          pageRotate={pageRotate}
           scale={scale}
-          rotation={rotation}
+          rotation={frame.rotation}
           selectedId={selectedAnnotationId ?? null}
           emphasizedId={emphasizedAnnotationId ?? null}
           assetsByAnnotationId={annotationAssets ?? {}}
@@ -251,13 +259,13 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
           onSelectAnnotation={(id) => onSelectAnnotation?.(id)}
         />
       )}
-      {embeddedItems && embeddedItems.length > 0 && baseSize && onOpenEmbeddedImport && (
+      {embeddedItems && embeddedItems.length > 0 && frame && onOpenEmbeddedImport && (
         <EmbeddedAnnotationLayer
           pageNumber={pageNumber}
           items={embeddedItems}
-          pageBaseSize={baseSize}
+          pageBaseSize={frame.size}
           scale={scale}
-          rotation={rotation}
+          rotation={frame.rotation}
           onOpenEmbeddedImport={onOpenEmbeddedImport}
         />
       )}
