@@ -179,3 +179,53 @@
   font-weight: 600;
 }
 
+
+/* Prompt list (FR-11.11) */
+.review-header-actions,
+.prompt-library-filters,
+.prompt-library-actions,
+.prompt-library-reschedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.prompt-library {
+  margin-bottom: 24px;
+}
+
+.prompt-library-filters button[aria-pressed="true"] {
+  border-bottom: 2px solid var(--color-accent);
+}
+
+.prompt-library-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  border-top: 2px solid var(--color-divider);
+}
+
+.prompt-library-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-bottom: 1px solid var(--color-divider);
+  overflow-wrap: anywhere;
+}
+
+.prompt-library-item p {
+  margin: 0;
+}
+
+.prompt-library-state {
+  font-weight: 800;
+}
+
+.prompt-library-reschedule input {
+  min-height: 28px;
+  padding: 2px 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-divider);
+}

@@ -273,6 +273,15 @@ export function pruneReviewSessionQueue(
   ];
 }
 
+/** Drops a postponed prompt's unrated cards, including in-session relearning copies. */
+export function removeUpcomingPrompt(state: ReviewSessionState, promptId: string): ReviewSessionState {
+  const queue = state.queue.filter((card, index) => index < state.currentIndex || card.prompt.id !== promptId);
+  if (queue.length === state.queue.length) return state;
+  const current = queue[state.currentIndex] ?? null;
+  const step: ReviewSessionStep = current ? (current.revealed ? 'revealed' : 'prompt') : queue.length ? 'complete' : 'empty';
+  return { ...state, queue, current, step };
+}
+
 export function reconcileReviewSession(
   state: ReviewSessionState,
   freshPrompts: Map<string, ReviewPromptRecord | null>

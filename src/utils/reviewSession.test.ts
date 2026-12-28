@@ -14,6 +14,7 @@ import {
   formatReviewPromptLink,
   limitReviewSession,
   pruneReviewSessionQueue,
+  removeUpcomingPrompt,
 } from './reviewSession';
 
 describe('reviewSession state machine', () => {
@@ -539,3 +540,20 @@ describe('reviewSession state machine', () => {
   });
 });
 
+
+describe('removeUpcomingPrompt', () => {
+  const prompt = (id: string) => ({ ...createDefaultPromptRecord({ id, note_id: 'n', question: id, status: 'adopted' }) });
+
+  it('drops the current and requeued cards of a postponed prompt and advances', () => {
+    const base = createReviewSession([prompt('a'), prompt('b')]);
+    const session = { ...base, queue: [...base.queue, { ...base.queue[0], isRelearning: true }] };
+    const next = removeUpcomingPrompt(session, 'a');
+    expect(next.queue.map((card) => card.prompt.id)).toEqual(['b']);
+    expect(next.current?.prompt.id).toBe('b');
+    expect(next.step).toBe('prompt');
+  });
+
+  it('empties the session when nothing is left', () => {
+    expect(removeUpcomingPrompt(createReviewSession([prompt('a')]), 'a').step).toBe('empty');
+  });
+});
