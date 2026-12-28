@@ -1272,3 +1272,106 @@ pub(crate) fn run_migrations_up_to(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod backup_tests {
+    //! PRD §17.3: the pre-upgrade backup must be complete, or there is no upgrade.
+
+    use super::run_migrations_up_to;
+    use crate::db::Database;
+    use rusqlite::Connection;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use tempfile::{tempdir, TempDir};
+
+    const OLD_VERSION: i32 = 12;
+    const BACKUP_NAME: &str = "mereth_reader.db.pre-upgrade-v12.bak";
+
+    /// A schema-12 profile whose one document is committed only to the `-wal`
+    /// file. The returned connection must stay open: closing it checkpoints.
+    fn profile_with_data_in_wal() -> (TempDir, PathBuf, Connection) {
+        let app = tempdir().unwrap();
+        let db_dir = app.path().join("db");
+        fs::create_dir_all(&db_dir).unwrap();
+        let mut conn = Connection::open(db_dir.join("mereth_reader.db")).unwrap();
+        run_migrations_up_to(&mut conn, &db_dir, false, OLD_VERSION).unwrap();
+        conn.execute_batch(
+            "PRAGMA wal_checkpoint(TRUNCATE);
+             PRAGMA wal_autocheckpoint = 0;
+             INSERT INTO documents (id,title,filepath,sha256_hash,page_count,created_at,updated_at,provenance)
+               VALUES ('d1','Only in the WAL','/x.pdf','h',1,'2026-01-01','2026-01-01','source_extracted');",
+        )
+        .unwrap();
+        (app, db_dir, conn)
+    }
+
+    fn scalar(path: &Path, sql: &str) -> i64 {
+        let conn = Connection::open(path).unwrap();
+        conn.query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn backup_includes_data_that_is_only_in_the_wal() {
+        let (app, db_dir, writer) = profile_with_data_in_wal();
+
+        // Precondition: the main file alone does not hold the row.
+        let alone = tempdir().unwrap();
+        let copy = alone.path().join("main-only.db");
+        fs::copy(db_dir.join("mereth_reader.db"), &copy).unwrap();
+        assert_eq!(scalar(&copy, "SELECT COUNT(*) FROM documents"), 0);
+
+        drop(Database::new(app.path()).unwrap());
+
+        let backup = db_dir.join(BACKUP_NAME);
+        assert_eq!(scalar(&backup, "SELECT COUNT(*) FROM documents"), 1);
+        assert_eq!(
+            scalar(&backup, "SELECT MAX(version) FROM migration_metadata"),
+            i64::from(OLD_VERSION)
+        );
+        drop(writer);
+    }
+
+    #[test]
+    fn each_upgrade_keeps_earlier_backups() {
+        let (app, db_dir, writer) = profile_with_data_in_wal();
+        let earlier = db_dir.join("mereth_reader.db.pre-upgrade-v3.bak");
+        let legacy = db_dir.join("mereth_reader.db.bak");
+        fs::write(&earlier, b"v3 backup").unwrap();
+        fs::write(&legacy, b"legacy backup").unwrap();
+
+        drop(Database::new(app.path()).unwrap());
+
+        assert!(db_dir.join(BACKUP_NAME).is_file());
+        assert_eq!(fs::read(&earlier).unwrap(), b"v3 backup");
+        assert_eq!(fs::read(&legacy).unwrap(), b"legacy backup");
+        drop(writer);
+    }
+
+    #[test]
+    fn upgrade_is_aborted_when_the_backup_fails() {
+        let (app, db_dir, writer) = profile_with_data_in_wal();
+        // A non-empty directory at the backup's name makes publishing it fail.
+        let blocked = db_dir.join(BACKUP_NAME);
+        fs::create_dir_all(blocked.join("occupied")).unwrap();
+
+        let error = Database::new(app.path())
+            .err()
+            .expect("an upgrade without a backup must fail");
+
+        assert!(error.contains("back up"), "{error}");
+        assert_eq!(
+            writer
+                .query_row("SELECT MAX(version) FROM migration_metadata", [], |r| r
+                    .get::<_, i32>(0))
+                .unwrap(),
+            OLD_VERSION
+        );
+        let partial: Vec<_> = fs::read_dir(&db_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("backup-"))
+            .collect();
+        assert!(partial.is_empty(), "no partial file may remain: {partial:?}");
+        drop(writer);
+    }
+}
