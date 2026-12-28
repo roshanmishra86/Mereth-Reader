@@ -1,0 +1,5 @@
+{
+  "productName": "Mereth Reader Test",
+  "identifier": "dev.mereth.reader.test",
+  "bundle": { "createUpdaterArtifacts": false }
+}
