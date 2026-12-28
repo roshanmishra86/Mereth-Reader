@@ -145,7 +145,7 @@ describe('Library removal (task 6.11)', () => {
   it('reopening a removed PDF restores it instead of adding a duplicate', async () => {
     await openFromPicker();
     fireEvent.click(screen.getAllByRole('button', { name: 'Open PDF' })[0]);
-    await screen.findByText('Deep Work.pdf');
+    await waitFor(() => expect(document.querySelector('.titlebar-document')?.textContent).toBe('Deep Work'));
     expect(argsOf('db_restore_document')).toEqual([{ id: 'doc-1' }]);
     expectNoDuplicate();
   });
@@ -153,7 +153,7 @@ describe('Library removal (task 6.11)', () => {
   it('the Ctrl+O listener registered at startup also restores', async () => {
     await openFromPicker();
     fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
-    await screen.findByText('Deep Work.pdf');
+    await waitFor(() => expect(document.querySelector('.titlebar-document')?.textContent).toBe('Deep Work'));
     expect(argsOf('db_restore_document')).toEqual([{ id: 'doc-1' }]);
     expectNoDuplicate();
   });
@@ -165,7 +165,7 @@ describe('Library removal (task 6.11)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Import a copy' })[0]);
     fireEvent.click(button('Choose PDF'));
     fireEvent.click(await screen.findByRole('button', { name: 'Restore and open' }));
-    await screen.findByText('Deep Work.pdf');
+    await waitFor(() => expect(document.querySelector('.titlebar-document')?.textContent).toBe('Deep Work'));
     expect(argsOf('db_restore_document')).toEqual([{ id: 'doc-1' }]);
     expectNoDuplicate();
   });

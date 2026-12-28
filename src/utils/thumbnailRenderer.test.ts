@@ -22,7 +22,12 @@ const doc = {
 };
 
 const makeCanvas = () => ({ width: 10, height: 10 }) as HTMLCanvasElement;
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+// Equal-delay timers run in the order they were set, so a few zero-delay turns
+// always outlast the renderer's own, however slow the machine is. A fixed wait
+// in milliseconds did not.
+const tick = async () => {
+  for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+};
 const make = (capacity = 4) => new ThumbnailRenderer({ doc: doc as never, width: 60, height: 90, capacity, createCanvas: makeCanvas });
 const finishNext = async () => { pending.shift()!.finish(); await tick(); };
 

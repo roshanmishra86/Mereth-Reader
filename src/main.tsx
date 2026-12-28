@@ -280,6 +280,10 @@ export function App() {
   const [pdfEntryMode, setPdfEntryMode] = useState<'open' | 'import'>('open');
   const [readingOnly, setReadingOnly] = useState(false);
   useFullscreenPresentation(readingOnly, () => setReadingOnly(false));
+  // Reading Only belongs to the reader: leaving it restores the chrome.
+  useEffect(() => {
+    if (destination !== "reader") setReadingOnly(false);
+  }, [destination]);
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [removedDocuments, setRemovedDocuments] = useState<DocumentRecord[]>([]);
@@ -1731,7 +1735,7 @@ export function App() {
         <span className="app-mark" aria-hidden="true" />
         <strong>MERETH READER</strong>
         <span className="titlebar-document">
-          {destination === "reader" && activeDocument ? `${activeDocument.title}.pdf` : "Local-first PDF reader"}
+          {destination === "reader" && activeDocument ? activeDocument.title : "Local-first PDF reader"}
         </span>
         <span className="offline-status">Local-first · zero telemetry</span>
       </header>
@@ -1810,7 +1814,7 @@ export function App() {
                 activeDocument={activeDocument}
                 activeSession={activeSession}
                 appearance={appearance}
-                documentName={`${activeDocument.title}.pdf`}
+                documentName={activeDocument.title}
                 leftOpen={leftOpen}
                 readingOnly={readingOnly}
                 rightOpen={rightOpen}
@@ -2309,6 +2313,11 @@ function Reader(props: ReaderProps) {
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [currentPageSize, setCurrentPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
   const currentPageRef = useRef(currentPage);
+  // Sizes of pages already rendered: they do not report again when navigated to.
+  const pageSizesRef = useRef(new Map<number, PageSize>());
+  useEffect(() => {
+    pageSizesRef.current.clear();
+  }, [props.activeDocument.id]);
   const [scrollToPageRequest, setScrollToPageRequest] = useState<{ page: number; nonce: number } | null>(null);
   const scrollSaveTimeoutRef = useRef<number>(0);
   // Monotonic counter for scrollToPageRequest nonces — Date.now() can repeat
@@ -2851,6 +2860,11 @@ function Reader(props: ReaderProps) {
   const handlePageChange = (newPage: number, recordHistory = true) => {
     const validPage = Math.max(1, Math.min(newPage, totalPages));
     setCurrentPage(validPage);
+    // Fit modes follow the target page. A new navigation also ends any jump
+    // still settling (a jump sets its own focus after this).
+    const knownSize = pageSizesRef.current.get(validPage);
+    if (knownSize) setCurrentPageSize(knownSize);
+    clearCanvasFocus();
     durableIndexer.reprioritize(props.activeDocument.id, validPage);
     if (recordHistory) {
       setHistoryState((prev) => pushNavigationHistory(prev, validPage));
@@ -2923,6 +2937,7 @@ function Reader(props: ReaderProps) {
   }, []);
 
   const handlePageSizeMeasured = useCallback((page: number, base: PageSize) => {
+    pageSizesRef.current.set(page, base);
     if (page === currentPageRef.current) {
       setCurrentPageSize((prev) =>
         Math.abs(prev.width - base.width) > 0.5 || Math.abs(prev.height - base.height) > 0.5
