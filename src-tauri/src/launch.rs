@@ -196,6 +196,10 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
             }
             let reason = validation.error.unwrap_or_default();
             error.get_or_insert(format!("Could not open {trimmed}: {reason}"));
+        } else if !trimmed.starts_with('-') && Path::new(trimmed).is_file() {
+            error.get_or_insert(format!(
+                "Could not open {trimmed}: Only PDF files are supported."
+            ));
         }
     }
 
@@ -335,5 +339,25 @@ mod tests {
         ]);
         assert!(mixed.target_document_path.is_some());
         assert!(mixed.error.is_none());
+
+        let text = NamedTempFile::with_suffix(".txt").unwrap();
+        let text_path = text.path().to_str().unwrap();
+        let unsupported = route(&["mereth-reader", text_path]);
+        assert!(unsupported.target_document_path.is_none());
+        assert!(unsupported.focus_existing_window);
+        let error = unsupported.error.unwrap();
+        assert!(error.contains(text_path));
+        assert!(error.contains("Only PDF files are supported"));
+
+        // The executable itself, flags and unknown words are not file requests.
+        assert!(route(&[text_path]).error.is_none());
+        assert!(route(&["mereth-reader", "--flag", "word"]).error.is_none());
+
+        let pdf_wins = route(&["mereth-reader", text_path, valid.path().to_str().unwrap()]);
+        assert!(pdf_wins.target_document_path.is_some());
+        assert!(pdf_wins.error.is_none());
+        let link_wins = route(&["mereth-reader", text_path, "mereth://note/n1"]);
+        assert!(link_wins.deep_link.is_some());
+        assert!(link_wins.error.is_none());
     }
 }

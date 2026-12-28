@@ -77,6 +77,25 @@ describe('Settings export flow (FR-14.6)', () => {
     expect(writes()[0].approvedFingerprint).toBe('abc');
   });
 
+  it('shows progress and blocks a second export while a confirmed write runs', async () => {
+    let finish: () => void = () => {};
+    mockNative(
+      { '/out/r.csv': { fingerprint: 'abc', preview: 'old contents' } },
+      () => new Promise<void>((resolve) => { finish = resolve; })
+    );
+    await exportCsv();
+    await screen.findByText('old contents');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }));
+    const exportButton = screen.getByRole('button', { name: 'Export...' }) as HTMLButtonElement;
+    expect(screen.getByRole('status').textContent).toBe('Exporting…');
+    expect(exportButton.disabled).toBe(true);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    finish();
+    await screen.findByText('Export completed: /out/r.csv');
+    expect(screen.queryByText('Exporting…')).toBeNull();
+    expect(exportButton.disabled).toBe(false);
+  });
+
   it('asks again when the renamed copy exists too, and shows late failures', async () => {
     mockNative(
       {
@@ -90,8 +109,13 @@ describe('Settings export flow (FR-14.6)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rename copy' }));
     await screen.findByText('second');
     expect(writes()).toEqual([]);
+    const exportButton = screen.getByRole('button', { name: 'Export...' }) as HTMLButtonElement;
+    await waitFor(() => expect(exportButton.disabled).toBe(false));
+    expect(screen.queryByText('Exporting…')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }));
     await screen.findByText('Export failed: disk full');
+    await waitFor(() => expect(exportButton.disabled).toBe(false));
+    expect(screen.queryByText('Exporting…')).toBeNull();
     expect(writes()[0]).toMatchObject({ destinationFile: '/out/r copy.csv', approvedFingerprint: 'def' });
   });
 });

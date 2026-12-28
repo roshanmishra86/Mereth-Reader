@@ -58,10 +58,9 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 
 The repository defines a Linux quality workflow for the build, frontend tests,
 Rust check, and Rust unit tests. A separate workflow builds an NSIS installer
-for a matching version tag. Interim validation on 2026-10-06 reports frontend
-build, Rust formatting, 102 Rust library tests, and installer configuration
-validation passed; the frontend suite was incomplete and `cargo check` was
-interrupted. Windows runtime was not tested. See [current status](docs/STATUS.md)
+for a matching version tag. The [2026-12-28 run](docs/audits/2026-12-28/export-import-launch.md)
+on Linux (WSL2, Ubuntu 24.04) passed the full frontend suite and the Rust tests
+and check. Windows was not verified. See [current status](docs/STATUS.md)
 for exact outcomes and evidence boundaries.
 
 ## Packaging

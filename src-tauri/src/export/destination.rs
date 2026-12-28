@@ -370,10 +370,15 @@ impl PackageStaging {
         // The manifest marks a complete package, so it always lands last.
         self.files
             .sort_by_key(|path| path == Path::new(MANIFEST_FILE));
+        let manifest_at = self
+            .files
+            .partition_point(|path| path != Path::new(MANIFEST_FILE));
+        let (files, manifest) = self.files.split_at(manifest_at);
         let (new, previous) = (self.area("new"), self.area("previous"));
         let mut replaced = Vec::new();
         let mut installed = Vec::new();
-        let result: io::Result<()> = self.files.iter().try_for_each(|relative| {
+        let mut created = Vec::new();
+        let mut install = |relative: &PathBuf| -> io::Result<()> {
             let target = self.root.join(relative);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
@@ -387,21 +392,33 @@ impl PackageStaging {
                     fs::create_dir_all(parent)?;
                 }
                 fs::rename(&target, backup)?;
-                replaced.push(relative);
+                replaced.push(relative.clone());
             }
             TempPath::try_from_path(new.join(relative))?
                 .persist_noclobber(&target)
                 .map_err(|e| e.error)?;
-            installed.push(relative);
+            installed.push(relative.clone());
             Ok(())
-        });
-        // The layout is fixed, so areas with nothing to export still get a folder.
-        let result = result.and_then(|()| {
-            PACKAGE_ENTRIES
-                .iter()
-                .filter(|entry| **entry != MANIFEST_FILE)
-                .try_for_each(|entry| fs::create_dir_all(self.root.join(entry)))
-        });
+        };
+        let result = files
+            .iter()
+            .try_for_each(&mut install)
+            .and_then(|()| {
+                // The layout is fixed, so areas with nothing to export still get a folder.
+                PACKAGE_ENTRIES
+                    .iter()
+                    .filter(|entry| **entry != MANIFEST_FILE)
+                    .try_for_each(|entry| {
+                        let path = self.root.join(entry);
+                        let missing = !path.exists();
+                        fs::create_dir_all(&path)?;
+                        if missing {
+                            created.push(path);
+                        }
+                        Ok(())
+                    })
+            })
+            .and_then(|()| manifest.iter().try_for_each(&mut install));
 
         let Err(error) = result else {
             for directory in PACKAGE_ENTRIES {
@@ -416,8 +433,12 @@ impl PackageStaging {
             restored &= fs::remove_file(self.root.join(relative)).is_ok();
         }
         for relative in replaced {
-            let target = self.root.join(relative);
+            let target = self.root.join(&relative);
             restored &= !target.exists() && fs::rename(previous.join(relative), target).is_ok();
+        }
+        // Removes only empty folders that this commit added.
+        for directory in created {
+            let _ = fs::remove_dir(directory);
         }
         if restored {
             return Err(format!(
@@ -586,6 +607,29 @@ mod tests {
         assert_eq!(fs::read(dir.path().join("notes/a.md")).unwrap(), b"old");
         assert_eq!(fs::read(dir.path().join("sources")).unwrap(), b"in the way");
         assert!(!dir.path().join(MANIFEST_FILE).exists());
+        assert_eq!(leftovers(dir.path()), 0);
+    }
+
+    #[test]
+    fn package_folder_failure_happens_before_the_manifest_is_written() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(MANIFEST_FILE), b"old manifest").unwrap();
+        // Nothing is exported to `reviews`, so only creating its folder fails.
+        fs::write(dir.path().join("reviews"), b"in the way").unwrap();
+
+        let approved = fingerprint(dir.path());
+        let mut package =
+            PackageStaging::begin(dir.path().to_str().unwrap(), approved.as_deref()).unwrap();
+        package.write("notes/a.md", b"new").unwrap();
+        package.write(MANIFEST_FILE, b"{}").unwrap();
+        assert!(package.commit().unwrap_err().contains("were kept"));
+
+        assert_eq!(
+            fs::read(dir.path().join(MANIFEST_FILE)).unwrap(),
+            b"old manifest"
+        );
+        assert!(!dir.path().join("notes/a.md").exists());
+        assert!(!dir.path().join("sources").exists());
         assert_eq!(leftovers(dir.path()), 0);
     }
 

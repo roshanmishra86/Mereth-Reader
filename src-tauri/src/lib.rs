@@ -450,13 +450,15 @@ fn import_managed_documents_dir(app_handle: tauri::AppHandle) -> Result<String, 
     Ok(app_dir.join("documents").to_string_lossy().into_owned())
 }
 
-/// Copies `doc.original_filepath` into the managed library and registers it.
+/// Copies `doc.original_filepath` into the managed library and registers it
+/// with `register`, which is only called once the copy exists so that callers
+/// need not hold the database lock while copying.
 /// Copy and registration are one command so that a failed registration cannot
 /// strand a private copy the user has no way to see or remove.
 fn add_managed_document(
-    db: &Database,
     app_dir: &Path,
     mut doc: Document,
+    register: impl FnOnce(Document) -> Result<(), String>,
 ) -> Result<Document, String> {
     let source = doc
         .original_filepath
@@ -467,7 +469,7 @@ fn add_managed_document(
     doc.filepath = copy.clone();
     doc.original_filepath = Some(source);
     doc.ownership_mode = "managed_library".into();
-    if let Err(error) = db.add_document(doc.clone()) {
+    if let Err(error) = register(doc.clone()) {
         return Err(match fs::remove_file(&copy) {
             Ok(()) => error,
             Err(cleanup) => format!("{error} (an unused copy remains at {copy}: {cleanup})"),
@@ -486,9 +488,11 @@ fn import_managed_document(
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    add_managed_document(db, &app_dir, doc)
+    add_managed_document(&app_dir, doc, |doc| {
+        let lock = state.db.lock().unwrap();
+        let db = lock.as_ref().ok_or("Database not initialized")?;
+        db.add_document(doc)
+    })
 }
 
 #[tauri::command]
@@ -1720,12 +1724,19 @@ mod tests {
         let mut doc = document_with_path(String::new(), "managed_library");
         doc.original_filepath = Some(source.to_string_lossy().into_owned());
 
-        let saved = add_managed_document(&db, app_dir.path(), doc.clone()).unwrap();
+        let register = |doc| db.add_document(doc);
+        let saved = add_managed_document(app_dir.path(), doc.clone(), register).unwrap();
         assert!(Path::new(&saved.filepath).exists());
         assert_eq!(db.get_documents().unwrap()[0].filepath, saved.filepath);
 
         // Reusing the ID makes the insert fail after the second copy is made.
-        assert!(add_managed_document(&db, app_dir.path(), doc).is_err());
+        assert!(add_managed_document(app_dir.path(), doc.clone(), register).is_err());
+        // An uninitialised database must not strand the copy either.
+        let unavailable = add_managed_document(app_dir.path(), doc, |copied| {
+            assert!(Path::new(&copied.filepath).exists());
+            Err("Database not initialized".into())
+        });
+        assert_eq!(unavailable.unwrap_err(), "Database not initialized");
         let copies = fs::read_dir(app_dir.path().join("documents")).unwrap();
         assert_eq!(copies.count(), 1);
         assert!(source.exists());

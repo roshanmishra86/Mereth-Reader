@@ -5086,6 +5086,7 @@ export function SettingsView({
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [backupJson, setBackupJson] = useState('');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportWriting, setExportWriting] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticCounts, setDiagnosticCounts] = useState({
     documentCount: 0, annotationCount: 0, noteCount: 0, reviewPromptCount: 0, reviewEventCount: 0,
@@ -5149,10 +5150,14 @@ export function SettingsView({
     const conflict = exportConflict;
     setExportConflict(null);
     if (!conflict) return;
+    setExportStatus(null);
+    setExportWriting(true);
     try {
       await resolve(conflict);
     } catch (error) {
       setExportStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setExportWriting(false);
     }
   };
 
@@ -5259,7 +5264,7 @@ export function SettingsView({
             <div className="destination-rule" />
             <div className="setting-state">
               <div><b>Export</b><p>Write Markdown, a JSON backup, or review CSV/TSV through the native destination picker. Annotated PDF copy is shown but awaits its native writer.</p></div>
-              <button className="wide-action primary" onClick={() => setExportOpen(true)}>Export...</button>
+              <button className="wide-action primary" disabled={exportWriting} onClick={() => setExportOpen(true)}>Export...</button>
             </div>
             <div className="setting-state">
               <div><b>Local diagnostics</b><p>Inspect aggregate system and storage counts before copying or saving them. No document or note content is included.</p></div>
@@ -5269,6 +5274,7 @@ export function SettingsView({
               <textarea id="restore-json" rows={8} value={backupJson} onChange={(event) => setBackupJson(event.target.value)} placeholder="Paste the contents of a Mereth JSON backup." />
             </label>
             <button className="wide-action" disabled={!backupJson.trim()} onClick={() => setRestoreOpen(true)}>Preview restore</button>
+            {exportWriting && <p role="status">Exporting…</p>}
             {exportStatus && <p role="status">{exportStatus}</p>}
             <ExportModal isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={runExport} onChooseDestination={chooseNativeExportDestination} />
             <DiagnosticExportModal
