@@ -11,9 +11,9 @@ import {
   extractFilenameFromPath,
   formatFileSize,
   detectDuplicateDocument,
-  createDocumentRecord,
   validatePdfFilePath,
 } from '../utils/pdfImport';
+import { registerPdf } from '../utils/pdfRegistration';
 
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -212,28 +212,7 @@ export function ImportModal({
     setError(null);
 
     try {
-      let finalFilePath = candidateToSave.filepath;
-      let originalFilePath: string | undefined = undefined;
-      const effectiveOwnership = selectedOwnershipMode;
-
-      if (selectedOwnershipMode === 'managed_library') {
-        finalFilePath = await invoke<string>('import_copy_to_managed_library', {
-          sourcePath: candidateToSave.filepath,
-        });
-        originalFilePath = candidateToSave.filepath;
-      }
-
-      const docRecord = createDocumentRecord({
-        title: candidateToSave.filename.replace(/\.pdf$/i, ''),
-        filepath: finalFilePath,
-        original_filepath: originalFilePath,
-        sha256_hash: candidateToSave.sha256_hash,
-        page_count: candidateToSave.page_count ?? 1,
-        ownership_mode: effectiveOwnership,
-      });
-
-      await invoke('db_add_document', { doc: docRecord });
-
+      const docRecord = await registerPdf(candidateToSave, selectedOwnershipMode);
       onImportComplete(docRecord);
       onClose();
     } catch (err: unknown) {

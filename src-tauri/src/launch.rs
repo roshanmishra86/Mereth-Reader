@@ -25,6 +25,9 @@ pub struct SingleInstanceRoute {
     pub target_document_path: Option<String>,
     pub deep_link: Option<DeepLinkRoute>,
     pub focus_existing_window: bool,
+    /// Why a requested file or link could not be opened, for display to the user.
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 pub fn normalize_and_validate_launch_path(input_path: &str) -> LaunchValidationResult {
@@ -160,17 +163,25 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
     // OQ-18 single window rule: routing launch arguments (file path or mereth:// deep link)
     // to single instance window.
     let relevant_args = args.iter().skip(1);
+    // Kept while scanning: a later valid argument still wins over an earlier bad one.
+    let mut error: Option<String> = None;
 
     for arg in relevant_args {
         let trimmed = arg.trim();
         if trimmed.to_lowercase().starts_with("mereth://") {
-            if let Ok(deep_link) = parse_deep_link(trimmed) {
-                return SingleInstanceRoute {
-                    is_single_instance: true,
-                    target_document_path: None,
-                    deep_link: Some(deep_link),
-                    focus_existing_window: true,
-                };
+            match parse_deep_link(trimmed) {
+                Ok(deep_link) => {
+                    return SingleInstanceRoute {
+                        is_single_instance: true,
+                        target_document_path: None,
+                        deep_link: Some(deep_link),
+                        focus_existing_window: true,
+                        error: None,
+                    };
+                }
+                Err(reason) => {
+                    error.get_or_insert(format!("Could not open {trimmed}: {reason}"));
+                }
             }
         } else if trimmed.to_lowercase().ends_with(".pdf") {
             let validation = normalize_and_validate_launch_path(trimmed);
@@ -180,8 +191,11 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
                     target_document_path: validation.canonical_path,
                     deep_link: None,
                     focus_existing_window: true,
+                    error: None,
                 };
             }
+            let reason = validation.error.unwrap_or_default();
+            error.get_or_insert(format!("Could not open {trimmed}: {reason}"));
         }
     }
 
@@ -189,7 +203,8 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
         is_single_instance: true,
         target_document_path: None,
         deep_link: None,
-        focus_existing_window: false,
+        focus_existing_window: error.is_some(),
+        error,
     }
 }
 
@@ -293,5 +308,32 @@ mod tests {
         assert_eq!(dl.kind, "document");
         assert_eq!(dl.id, "doc-sample-1");
         assert_eq!(dl.page, Some(12));
+    }
+
+    #[test]
+    fn test_route_launch_args_reports_what_could_not_be_opened() {
+        let route = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+            route_launch_args(&args)
+        };
+
+        let missing = route(&["mereth-reader", "/no such dir/Résumé 1.pdf"]);
+        assert!(missing.target_document_path.is_none());
+        assert!(missing.focus_existing_window);
+        let error = missing.error.unwrap();
+        assert!(error.contains("/no such dir/Résumé 1.pdf"));
+        assert!(error.contains("does not exist"));
+
+        assert!(route(&["mereth-reader", "mereth://nope/1"]).error.is_some());
+        assert!(route(&["mereth-reader"]).error.is_none());
+
+        let valid = NamedTempFile::with_suffix(".pdf").unwrap();
+        let mixed = route(&[
+            "mereth-reader",
+            "/missing.pdf",
+            valid.path().to_str().unwrap(),
+        ]);
+        assert!(mixed.target_document_path.is_some());
+        assert!(mixed.error.is_none());
     }
 }

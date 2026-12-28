@@ -14,7 +14,8 @@ import {
   extractOrderedText,
   PageTextContent,
 } from "./utils/pdfUtils";
-import { createDocumentRecord, DocumentRecord, OwnershipMode } from "./utils/pdfImport";
+import { DocumentRecord, OwnershipMode } from "./utils/pdfImport";
+import { registerPdf } from "./utils/pdfRegistration";
 import {
   loadPdfDocument,
   evictPdfDocument,
@@ -202,7 +203,6 @@ import {
   checkDestination,
   resolveDestinationSafety,
   suggestCopyPath,
-  type DestinationSnapshot,
 } from "./utils/destinationSafety";
 
 type Destination = "library" | "reader" | "notes" | "knowledge" | "review" | "settings";
@@ -222,6 +222,7 @@ interface LaunchRoutePayload {
   } | null;
   deepLink?: DeepLinkRoute | null;
   focus_existing_window?: boolean;
+  error?: string | null;
 }
 
 const nav = [
@@ -433,6 +434,10 @@ function App() {
     }
     // Task 2.9 gate mark (dev-only) so boot failures are attributable.
     perfMark(`route.payload:${JSON.stringify(payload).slice(0, 160)}`);
+    if (payload.error) {
+      setOperationError(payload.error);
+      return;
+    }
     const docPath = payload.target_document_path ?? payload.targetDocumentPath;
     if (docPath) {
       const existing = documentsRef.current.find((d) => d.filepath === docPath || d.original_filepath === docPath);
@@ -469,6 +474,10 @@ function App() {
       }
     }
   };
+
+  // Long-lived listeners call through this ref to reach the current handler.
+  const launchRouteHandlerRef = useRef(handleLaunchRoutePayload);
+  launchRouteHandlerRef.current = handleLaunchRoutePayload;
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedReviewPromptId, setSelectedReviewPromptId] = useState<string | null>(null);
@@ -745,7 +754,7 @@ function App() {
         dbReadyRef.current = true;
         setDbReady(true);
         const pendingRoutes = pendingLaunchRoutesRef.current.splice(0);
-        for (const route of pendingRoutes) handleLaunchRoutePayload(route);
+        for (const route of pendingRoutes) launchRouteHandlerRef.current(route);
       } catch {
         // Dev preview environment fallback
       }
@@ -754,34 +763,38 @@ function App() {
   }, []);
 
   // Tauri single-instance launch routing listener and initial launch route check
-  // The initial route is consumed exactly once: this effect re-runs whenever
-  // `documents` changes (e.g. the import completing), and re-handling the same
-  // initial route would re-open the just-opened document, parsing the PDF a
-  // second time and losing the first open's reading position.
+  // Registered once: re-subscribing would leave gaps in which a second launch is
+  // lost. The ref guards the initial route against StrictMode's double mount,
+  // which would otherwise open and parse the same document twice.
   const initialRouteConsumedRef = useRef(false);
   useEffect(() => {
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     async function setupLaunchListener() {
       try {
-        unlisten = await listen<LaunchRoutePayload>("launch-route", (event) => {
-          if (event.payload) {
-            handleLaunchRoutePayload(event.payload);
-          }
+        const stop = await listen<LaunchRoutePayload>("launch-route", (event) => {
+          if (event.payload) launchRouteHandlerRef.current(event.payload);
         });
+        if (cancelled) {
+          stop();
+          return;
+        }
+        unlisten = stop;
         const initialRoute = await invoke<LaunchRoutePayload>("cmd_get_initial_launch_route");
-        if (initialRoute && !initialRouteConsumedRef.current) {
+        if (!cancelled && initialRoute && !initialRouteConsumedRef.current) {
           initialRouteConsumedRef.current = true;
-          handleLaunchRoutePayload(initialRoute);
+          launchRouteHandlerRef.current(initialRoute);
         }
       } catch {
         // Dev environment fallback
       }
     }
-    setupLaunchListener();
+    void setupLaunchListener();
     return () => {
-      if (unlisten) unlisten();
+      cancelled = true;
+      unlisten?.();
     };
-  }, [documents]);
+  }, []);
 
   // Task 2.9 in-app performance gate: the driver module is code-split and only
   // ever loaded when VITE_PERF_MEASURE=1 (dev-only measurement runs).
@@ -1040,18 +1053,7 @@ function App() {
       if (!metadata.exists) throw new Error(`The PDF no longer exists at ${path}`);
       const existing = documentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
       if (existing) { await openDocument(existing); return; }
-      let filepath = metadata.filepath;
-      let originalFilepath: string | undefined;
-      if (mode === 'managed_library') {
-        filepath = await invoke<string>('import_copy_to_managed_library', { sourcePath: metadata.filepath });
-        originalFilepath = metadata.filepath;
-      }
-      const record = createDocumentRecord({
-        title: metadata.filename.replace(/\.pdf$/i, ''), filepath,
-        original_filepath: originalFilepath, sha256_hash: metadata.sha256_hash,
-        page_count: Math.max(1, metadata.page_count), ownership_mode: mode,
-      });
-      await invoke('db_add_document', { doc: record });
+      const record = await registerPdf(metadata, mode);
       setDocuments((current) => [record, ...current.filter((doc) => doc.id !== record.id)]);
       await openDocument(record);
       perfMark(`open.source:${source}`);
@@ -5059,7 +5061,7 @@ export function ReviewView({
   );
 }
 
-function SettingsView({
+export function SettingsView({
   appearance,
   onUpdateAppearance,
   palette,
@@ -5093,7 +5095,8 @@ function SettingsView({
   const [exportConflict, setExportConflict] = useState<{
     format: ExportFormat;
     destination: string;
-    diffPreview: string;
+    fingerprint: string;
+    preview: string;
   } | null>(null);
 
   const diagnosticReport = buildDiagnosticReport(
@@ -5113,15 +5116,17 @@ function SettingsView({
     setDiagnosticsOpen(true);
   };
 
-  const writeExport = async (format: ExportFormat, destination: string) => {
+  // `approvedFingerprint` names the exact content the user agreed to replace.
+  // The native writer refuses if the destination holds anything else.
+  const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null) => {
     if (format === 'markdown') {
-      await invoke('db_export_markdown_package', { destinationDir: destination });
+      await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint });
     } else if (format === 'json_backup') {
-      await invoke('db_create_json_backup', { destinationFile: destination });
+      await invoke('db_create_json_backup', { destinationFile: destination, approvedFingerprint });
     } else if (format === 'review_csv') {
-      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: ',' });
+      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: ',', approvedFingerprint });
     } else if (format === 'review_tsv') {
-      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: '\t' });
+      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: '\t', approvedFingerprint });
     } else {
       throw new Error('Annotated PDF copy export is not connected to a native writer in this build.');
     }
@@ -5130,27 +5135,25 @@ function SettingsView({
 
   const runExport = async (format: ExportFormat, destination: string) => {
     if (!destination) throw new Error('Choose an explicit destination first.');
-    let snapshot: DestinationSnapshot | null = null;
+    setExportStatus(null);
+    const decision = resolveDestinationSafety(await checkDestination(destination));
+    if (decision.action === 'confirm_overwrite') {
+      setExportConflict({ format, destination, fingerprint: decision.fingerprint, preview: decision.preview });
+      return;
+    }
+    await writeExport(format, destination, null);
+  };
+
+  // The export dialog has closed by now, so failures are shown on the page.
+  const resolveExportConflict = async (resolve: (conflict: NonNullable<typeof exportConflict>) => Promise<void>) => {
+    const conflict = exportConflict;
+    setExportConflict(null);
+    if (!conflict) return;
     try {
-      snapshot = await checkDestination(destination);
-    } catch {
-      snapshot = null; // Backend unavailable (dev preview): proceed as before.
+      await resolve(conflict);
+    } catch (error) {
+      setExportStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (snapshot) {
-      const decision = resolveDestinationSafety({
-        path: snapshot.path,
-        exists: snapshot.exists,
-        currentSha256: (snapshot as { current_sha256?: string | null }).current_sha256 ?? snapshot.currentSha256 ?? null,
-      });
-      if (decision.action === 'confirm_overwrite') {
-        setExportConflict({ format, destination, diffPreview: decision.diffPreview });
-        return;
-      }
-      if (decision.action === 'rename_copy') {
-        destination = decision.suggestedPath;
-      }
-    }
-    await writeExport(format, destination);
   };
 
   return (
@@ -5289,17 +5292,11 @@ function SettingsView({
             <DestinationConflictModal
               isOpen={Boolean(exportConflict)}
               path={exportConflict?.destination ?? ''}
-              diffPreview={exportConflict?.diffPreview ?? ''}
-              onOverwrite={async () => {
-                const conflict = exportConflict;
-                setExportConflict(null);
-                if (conflict) await writeExport(conflict.format, conflict.destination);
-              }}
-              onRename={async (path) => {
-                const conflict = exportConflict;
-                setExportConflict(null);
-                if (conflict) await writeExport(conflict.format, suggestCopyPath(path));
-              }}
+              preview={exportConflict?.preview ?? ''}
+              onOverwrite={() => void resolveExportConflict((conflict) =>
+                writeExport(conflict.format, conflict.destination, conflict.fingerprint))}
+              onRename={() => void resolveExportConflict((conflict) =>
+                runExport(conflict.format, suggestCopyPath(conflict.destination)))}
               onCancel={() => setExportConflict(null)}
             />
           </div>

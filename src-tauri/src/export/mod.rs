@@ -6,6 +6,7 @@
 //! - RFC 4180 CSV and TSV review prompt export (FR-14.5, Task 4.10)
 
 pub mod backup;
+pub mod destination;
 pub mod markdown;
 pub mod restore;
 pub mod review_csv;
@@ -169,7 +170,7 @@ mod tests {
         let export_dir = tmp.path().join("exported_markdown");
 
         let manifest =
-            export_markdown_package(&db, tmp.path(), &export_dir.to_string_lossy()).unwrap();
+            export_markdown_package(&db, tmp.path(), &export_dir.to_string_lossy(), None).unwrap();
 
         assert_eq!(manifest.schema, "mereth.markdown-package");
         assert_eq!(manifest.schema_version, 1);
@@ -181,6 +182,7 @@ mod tests {
         assert!(export_dir.join("sources/source_doc-1.md").exists());
         assert!(export_dir.join("reviews/review_prompts.md").exists());
         assert!(export_dir.join("manifest.json").exists());
+        assert!(export_dir.join("assets").is_dir());
 
         let note_content = std::fs::read_to_string(export_dir.join("notes/note-1.md")).unwrap();
         assert!(note_content.contains("title: \"Testing enhances memory\""));
@@ -224,7 +226,8 @@ mod tests {
         let backup_file = tmp.path().join("backup.json");
 
         let backup_archive =
-            create_json_backup(&db, tmp.path(), Some(&backup_file.to_string_lossy())).unwrap();
+            create_json_backup(&db, tmp.path(), Some(&backup_file.to_string_lossy()), None)
+                .unwrap();
 
         assert_eq!(backup_archive.schema, "mereth.json-backup");
         assert_eq!(backup_archive.schema_version, 1);
@@ -280,7 +283,8 @@ mod tests {
         let (db, tmp, _doc, _note, _prompt) = test_db_with_data();
 
         let csv_file = tmp.path().join("reviews.csv");
-        let count_csv = export_review_csv(&db, &csv_file.to_string_lossy(), Some(",")).unwrap();
+        let count_csv =
+            export_review_csv(&db, &csv_file.to_string_lossy(), Some(","), None).unwrap();
         assert_eq!(count_csv, 1);
         assert!(csv_file.exists());
 
@@ -289,7 +293,8 @@ mod tests {
         assert!(csv_content.contains("Why is retrieval practice effective?"));
 
         let tsv_file = tmp.path().join("reviews.tsv");
-        let count_tsv = export_review_csv(&db, &tsv_file.to_string_lossy(), Some("\t")).unwrap();
+        let count_tsv =
+            export_review_csv(&db, &tsv_file.to_string_lossy(), Some("\t"), None).unwrap();
         assert_eq!(count_tsv, 1);
         assert!(tsv_file.exists());
 
@@ -297,10 +302,87 @@ mod tests {
         assert!(tsv_content.starts_with("id\tprompt_type\tquestion\tanswer"));
     }
 
+    fn record_review(db: &Database, id: &str, cloze_index: i64, reviewed_at: &str, response: &str) {
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO review_events (id, prompt_id, reviewed_at, outcome, duration_ms, user_response, provenance, cloze_index)
+             VALUES (?1, 'prompt-1', ?2, 'good', 1200, ?3, 'user_authored', ?4)",
+            params![id, reviewed_at, response, cloze_index],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO review_schedule (prompt_id, cloze_index, desired_retention, state, stability, difficulty, due_at, last_reviewed_at, last_outcome, fsrs_version, updated_at, provenance)
+             VALUES ('prompt-1', ?1, 0.9, 'review', 3.5, 5.0, '2026-09-30T00:00:00Z', ?2, 'good', 'test', ?2, 'deterministic_transform')",
+            params![cloze_index, reviewed_at],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn test_review_csv_includes_source_and_latest_response_per_cloze() {
+        let (db, tmp, _doc, _note, _prompt) = test_db_with_data();
+        record_review(&db, "e2", 0, "2026-09-02T00:00:00Z", "latest, typed");
+        record_review(&db, "e1", 0, "2026-09-01T00:00:00Z", "older");
+        record_review(&db, "e3", 1, "2026-09-03T00:00:00Z", "second gap");
+
+        let file = tmp.path().join("reviews.csv");
+        let path = file.to_string_lossy().into_owned();
+        export_review_csv(&db, &path, Some(","), None).unwrap();
+        let csv = std::fs::read_to_string(&file).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert!(lines[0].ends_with("provenance,cloze_index,source_reference,last_response"));
+        assert!(lines[1].ends_with("0,\"Test Document, p. 1\",\"latest, typed\""));
+        assert!(lines[2].ends_with("1,\"Test Document, p. 1\",second gap"));
+        assert!(!csv.contains("older"));
+
+        // Every writer refuses existing output that was not approved.
+        assert!(export_review_csv(&db, &path, Some(","), None).is_err());
+        assert!(create_json_backup(&db, tmp.path(), Some(&path), None).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), csv);
+    }
+
+    #[test]
+    fn test_backup_restores_assets_and_due_state_into_clean_profile() {
+        let (db, tmp, doc, _note, prompt) = test_db_with_data();
+        record_review(&db, "e1", 0, "2026-09-01T00:00:00Z", "typed");
+        std::fs::create_dir_all(tmp.path().join("annotations")).unwrap();
+        std::fs::write(tmp.path().join("annotations/crop.png"), b"png bytes").unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO annotation_assets (id, annotation_id, document_id, asset_kind, relative_path, content_type, width_px, height_px, caption, created_at, provenance)
+                 VALUES ('asset-1', 'ann-1', ?1, 'area_capture', 'annotations/crop.png', 'image/png', 10, 10, '', '2026-08-21T00:00:00Z', 'user_authored')",
+                params![doc.id],
+            )
+            .unwrap();
+
+        let file = tmp.path().join("backup.json");
+        create_json_backup(&db, tmp.path(), Some(&file.to_string_lossy()), None).unwrap();
+
+        let clean = TempDir::new().unwrap();
+        let clean_db = Database::new(clean.path()).unwrap();
+        let json = std::fs::read_to_string(&file).unwrap();
+        restore_from_backup(&clean_db, clean.path(), &json).unwrap();
+
+        assert_eq!(
+            std::fs::read(clean.path().join("annotations/crop.png")).unwrap(),
+            b"png bytes"
+        );
+        assert_eq!(
+            clean_db.get_review_schedule(&prompt.id, 0).unwrap(),
+            db.get_review_schedule(&prompt.id, 0).unwrap()
+        );
+        assert_eq!(
+            clean_db.get_review_history(&prompt.id).unwrap(),
+            db.get_review_history(&prompt.id).unwrap()
+        );
+    }
+
     #[test]
     fn test_restore_rolls_back_if_asset_write_fails() {
         let (db, tmp, doc, _note, _prompt) = test_db_with_data();
-        let mut backup = create_json_backup(&db, tmp.path(), None).unwrap();
+        let mut backup = create_json_backup(&db, tmp.path(), None, None).unwrap();
 
         // 1. Existing asset in destination that should be restored on rollback
         backup.assets.push(crate::db::annotations::AnnotationAsset {

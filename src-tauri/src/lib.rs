@@ -26,9 +26,7 @@ use import::{
     validate_pdf_filepath_basic, validate_pdf_path_for_record, FileMetadata,
 };
 use launch::{route_launch_args, SingleInstanceRoute};
-use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{BufReader, Read};
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State};
@@ -38,107 +36,11 @@ struct AppMenuCommandPayload {
     command: &'static str,
 }
 
-#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
-struct DestinationSnapshot {
-    path: String,
-    exists: bool,
-    current_sha256: Option<String>,
-    current_preview: Option<String>,
-}
-
-/// Inspect an export destination without loading an unbounded file into memory.
-///
-/// The hash covers the complete current contents for overwrite conflict checks;
-/// the preview is deliberately capped and omitted for binary data.
-fn inspect_destination(path: String) -> Result<DestinationSnapshot, String> {
-    let destination = Path::new(&path);
-    let metadata = match fs::metadata(destination) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(DestinationSnapshot {
-                path,
-                exists: false,
-                current_sha256: None,
-                current_preview: None,
-            });
-        }
-        Err(error) => return Err(format!("Could not inspect export destination: {error}")),
-    };
-
-    if metadata.is_dir() {
-        let mut entries = fs::read_dir(destination)
-            .map_err(|error| format!("Could not inspect export destination directory: {error}"))?
-            .map(|entry| {
-                entry
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .map_err(|error| {
-                        format!("Could not inspect export destination directory: {error}")
-                    })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        entries.sort();
-        entries.truncate(8);
-        let preview = if entries.is_empty() {
-            "(empty directory)".to_string()
-        } else {
-            format!("directory containing: {}", entries.join(", "))
-        };
-        return Ok(DestinationSnapshot {
-            path,
-            exists: true,
-            current_sha256: None,
-            current_preview: Some(preview),
-        });
-    }
-
-    if !metadata.is_file() {
-        return Err("Export destination must be a regular file or directory".into());
-    }
-
-    let file = fs::File::open(destination)
-        .map_err(|error| format!("Could not read export destination: {error}"))?;
-    let mut reader = BufReader::new(file);
-    let mut hasher = Sha256::new();
-    let mut preview_bytes = Vec::with_capacity(400);
-    let mut buffer = [0_u8; 64 * 1024];
-    loop {
-        let bytes_read = reader
-            .read(&mut buffer)
-            .map_err(|error| format!("Could not read export destination: {error}"))?;
-        if bytes_read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..bytes_read]);
-        let remaining_preview = 400_usize.saturating_sub(preview_bytes.len());
-        preview_bytes.extend_from_slice(&buffer[..bytes_read.min(remaining_preview)]);
-    }
-
-    let current_preview = if preview_bytes.contains(&0) {
-        None
-    } else {
-        String::from_utf8(preview_bytes).ok().and_then(|text| {
-            (!text.chars().any(|character| {
-                character.is_control()
-                    && character != '\n'
-                    && character != '\r'
-                    && character != '\t'
-            }))
-            .then(|| text.lines().take(6).collect::<Vec<_>>().join("\n"))
-        })
-    };
-    Ok(DestinationSnapshot {
-        path,
-        exists: true,
-        current_sha256: Some(hex::encode(hasher.finalize())),
-        current_preview,
-    })
-}
-
 /// U21: inspect an export destination before writing so the UI can offer
 /// overwrite / rename-copy instead of silently clobbering existing output.
 #[tauri::command]
-fn db_check_destination(path: String) -> Result<DestinationSnapshot, String> {
-    inspect_destination(path)
+fn db_check_destination(path: String) -> Result<export::destination::DestinationSnapshot, String> {
+    export::destination::inspect_destination(&path)
 }
 
 #[derive(Debug)]
@@ -548,19 +450,45 @@ fn import_managed_documents_dir(app_handle: tauri::AppHandle) -> Result<String, 
     Ok(app_dir.join("documents").to_string_lossy().into_owned())
 }
 
+/// Copies `doc.original_filepath` into the managed library and registers it.
+/// Copy and registration are one command so that a failed registration cannot
+/// strand a private copy the user has no way to see or remove.
+fn add_managed_document(
+    db: &Database,
+    app_dir: &Path,
+    mut doc: Document,
+) -> Result<Document, String> {
+    let source = doc
+        .original_filepath
+        .as_deref()
+        .ok_or("A managed import needs the original file path")?;
+    let source = ensure_external_pdf_source(app_dir, source)?;
+    let copy = copy_to_managed_documents(app_dir, &source)?;
+    doc.filepath = copy.clone();
+    doc.original_filepath = Some(source);
+    doc.ownership_mode = "managed_library".into();
+    if let Err(error) = db.add_document(doc.clone()) {
+        return Err(match fs::remove_file(&copy) {
+            Ok(()) => error,
+            Err(cleanup) => format!("{error} (an unused copy remains at {copy}: {cleanup})"),
+        });
+    }
+    Ok(doc)
+}
+
 #[tauri::command]
-fn import_copy_to_managed_library(
+fn import_managed_document(
     app_handle: tauri::AppHandle,
-    source_path: String,
-) -> Result<String, String> {
+    doc: Document,
+    state: State<'_, AppState>,
+) -> Result<Document, String> {
     let app_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    // Validate + canonicalize the source and ensure it is not already inside the
-    // managed documents directory (PRD §15.3 / RK-11).
-    let safe_path = ensure_external_pdf_source(&app_dir, &source_path)?;
-    copy_to_managed_documents(&app_dir, &safe_path)
+    let lock = state.db.lock().unwrap();
+    let db = lock.as_ref().ok_or("Database not initialized")?;
+    add_managed_document(db, &app_dir, doc)
 }
 
 #[tauri::command]
@@ -1459,6 +1387,7 @@ fn db_get_review_queue_stats(state: State<'_, AppState>) -> Result<ReviewQueueSt
 fn db_export_markdown_package(
     app_handle: tauri::AppHandle,
     destination_dir: String,
+    approved_fingerprint: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<export::markdown::MarkdownPackageManifest, String> {
     let app_dir = app_handle
@@ -1467,13 +1396,19 @@ fn db_export_markdown_package(
         .map_err(|e| e.to_string())?;
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
-    export::markdown::export_markdown_package(db, &app_dir, &destination_dir)
+    export::markdown::export_markdown_package(
+        db,
+        &app_dir,
+        &destination_dir,
+        approved_fingerprint.as_deref(),
+    )
 }
 
 #[tauri::command]
 fn db_create_json_backup(
     app_handle: tauri::AppHandle,
     destination_file: Option<String>,
+    approved_fingerprint: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<export::backup::JsonBackupArchive, String> {
     let lock = state.db.lock().unwrap();
@@ -1482,18 +1417,29 @@ fn db_create_json_backup(
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    export::backup::create_json_backup(db, &app_dir, destination_file.as_deref())
+    export::backup::create_json_backup(
+        db,
+        &app_dir,
+        destination_file.as_deref(),
+        approved_fingerprint.as_deref(),
+    )
 }
 
 #[tauri::command]
 fn db_export_review_csv(
     destination_file: String,
     delimiter: Option<String>,
+    approved_fingerprint: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<usize, String> {
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
-    export::review_csv::export_review_csv(db, &destination_file, delimiter.as_deref())
+    export::review_csv::export_review_csv(
+        db,
+        &destination_file,
+        delimiter.as_deref(),
+        approved_fingerprint.as_deref(),
+    )
 }
 
 #[tauri::command]
@@ -1626,7 +1572,7 @@ pub fn run() {
             cmd_get_initial_launch_route,
             import_compute_file_metadata,
             import_managed_documents_dir,
-            import_copy_to_managed_library,
+            import_managed_document,
             verify_document_file_exists,
             db_get_pdf_bytes,
             db_search_document_text,
@@ -1700,7 +1646,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
     use tempfile::tempdir;
 
     fn document_with_path(filepath: String, ownership_mode: &str) -> Document {
@@ -1728,47 +1673,6 @@ mod tests {
             original_filepath: None,
             removed_at: None,
         }
-    }
-
-    #[test]
-    fn destination_inspection_handles_missing_directories_binary_and_large_files() {
-        let dir = tempdir().unwrap();
-        let missing = dir.path().join("missing.csv");
-        let absent = inspect_destination(missing.to_string_lossy().into_owned()).unwrap();
-        assert!(!absent.exists);
-        assert_eq!(absent.current_sha256, None);
-
-        let output_dir = dir.path().join("package");
-        fs::create_dir_all(&output_dir).unwrap();
-        fs::write(output_dir.join("zeta.md"), b"z").unwrap();
-        fs::write(output_dir.join("alpha.md"), b"a").unwrap();
-        let directory = inspect_destination(output_dir.to_string_lossy().into_owned()).unwrap();
-        assert_eq!(directory.current_sha256, None);
-        assert_eq!(
-            directory.current_preview.as_deref(),
-            Some("directory containing: alpha.md, zeta.md")
-        );
-
-        let binary = dir.path().join("export.bin");
-        fs::write(&binary, [0_u8, 0xff, 1]).unwrap();
-        let binary_snapshot = inspect_destination(binary.to_string_lossy().into_owned()).unwrap();
-        assert!(binary_snapshot.current_sha256.is_some());
-        assert_eq!(binary_snapshot.current_preview, None);
-
-        let large = dir.path().join("large.txt");
-        let mut large_file = fs::File::create(&large).unwrap();
-        for _ in 0..32 {
-            large_file.write_all(&[b'x'; 64 * 1024]).unwrap();
-        }
-        large_file.flush().unwrap();
-        let large_snapshot = inspect_destination(large.to_string_lossy().into_owned()).unwrap();
-        let mut expected_hasher = Sha256::new();
-        expected_hasher.update(fs::read(&large).unwrap());
-        assert_eq!(
-            large_snapshot.current_sha256,
-            Some(hex::encode(expected_hasher.finalize()))
-        );
-        assert_eq!(large_snapshot.current_preview, Some("x".repeat(400)));
     }
 
     #[test]
@@ -1804,5 +1708,26 @@ mod tests {
         let forged = document_with_path(nested.to_string_lossy().into_owned(), "managed_library");
         assert!(stage_managed_pdf_for_purge(app_dir.path(), &forged).is_err());
         assert!(nested.exists());
+    }
+
+    #[test]
+    fn managed_import_removes_its_copy_when_registration_fails() {
+        let app_dir = tempdir().unwrap();
+        let source_dir = tempdir().unwrap();
+        let source = source_dir.path().join("paper ü.pdf");
+        fs::write(&source, b"%PDF-1.4").unwrap();
+        let db = Database::new(app_dir.path()).unwrap();
+        let mut doc = document_with_path(String::new(), "managed_library");
+        doc.original_filepath = Some(source.to_string_lossy().into_owned());
+
+        let saved = add_managed_document(&db, app_dir.path(), doc.clone()).unwrap();
+        assert!(Path::new(&saved.filepath).exists());
+        assert_eq!(db.get_documents().unwrap()[0].filepath, saved.filepath);
+
+        // Reusing the ID makes the insert fail after the second copy is made.
+        assert!(add_managed_document(&db, app_dir.path(), doc).is_err());
+        let copies = fs::read_dir(app_dir.path().join("documents")).unwrap();
+        assert_eq!(copies.count(), 1);
+        assert!(source.exists());
     }
 }

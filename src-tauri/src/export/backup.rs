@@ -12,6 +12,7 @@ use crate::db::prompts::ReviewPrompt;
 use crate::db::review::{ReviewEvent, ReviewSchedule};
 use crate::db::versions::DocumentVersion;
 use crate::db::{Database, Document};
+use crate::export::destination::write_file;
 use crate::export::markdown::record_export;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -52,6 +53,7 @@ pub fn create_json_backup(
     db: &Database,
     app_dir: &Path,
     destination_file: Option<&str>,
+    approved_fingerprint: Option<&str>,
 ) -> Result<JsonBackupArchive, String> {
     let (
         documents,
@@ -456,14 +458,12 @@ pub fn create_json_backup(
     // If destination file is given, write JSON archive
     if let Some(dest_file) = destination_file {
         if !dest_file.trim().is_empty() {
-            let dest_p = Path::new(dest_file);
-            if let Some(parent) = dest_p.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-
             let backup_json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
-            fs::write(dest_p, format!("{backup_json}\n"))
-                .map_err(|e| format!("Failed to write JSON backup: {e}"))?;
+            write_file(
+                dest_file,
+                format!("{backup_json}\n").as_bytes(),
+                approved_fingerprint,
+            )?;
 
             let total_items = (backup.documents.len()
                 + backup.annotations.len()
