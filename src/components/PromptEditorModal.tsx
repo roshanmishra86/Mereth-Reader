@@ -101,6 +101,8 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isRetired = initialPrompt?.status === 'retired';
+
   const handleSave = async (adopt: boolean) => {
     if (!question.trim()) return;
 
@@ -126,6 +128,14 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
         cue: cue.trim(),
         status: adopt ? 'adopted' : 'draft',
       });
+      if (initialPrompt?.id) {
+        // Editing text must not reset queue state or adoption history (FR-11.11).
+        record.priority = initialPrompt.priority ?? record.priority;
+        record.paused_at = initialPrompt.paused_at ?? null;
+        record.created_at = initialPrompt.created_at ?? record.created_at;
+        if (adopt || isRetired) record.adopted_at = initialPrompt.adopted_at ?? record.adopted_at;
+        if (isRetired) record.status = 'retired';
+      }
 
       let saved: ReviewPromptRecord;
       if (initialPrompt?.id) {
@@ -308,24 +318,32 @@ export const PromptEditorModal: React.FC<PromptEditorModalProps> = ({
           <button type="button" className="button" onClick={onClose} disabled={isSaving}>
             Cancel
           </button>
-          <button
-            type="button"
-            className="button"
-            disabled={!question.trim() || isSaving}
-            onClick={() => handleSave(false)}
-            title="Save as Draft (will not appear in active review queue until adopted)"
-          >
-            Save as Draft
-          </button>
-          <button
-            type="button"
-            className="button primary"
-            disabled={!question.trim() || isSaving}
-            onClick={() => handleSave(true)}
-            title="Adopt Prompt (activates card for spaced repetition review)"
-          >
-            Adopt Prompt
-          </button>
+          {isRetired ? (
+            <button type="button" className="button primary" disabled={!question.trim() || isSaving} onClick={() => handleSave(false)}>
+              Save changes
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button"
+                disabled={!question.trim() || isSaving}
+                onClick={() => handleSave(false)}
+                title="Save as Draft (will not appear in active review queue until adopted)"
+              >
+                Save as Draft
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                disabled={!question.trim() || isSaving}
+                onClick={() => handleSave(true)}
+                title="Adopt Prompt (activates card for spaced repetition review)"
+              >
+                Adopt Prompt
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

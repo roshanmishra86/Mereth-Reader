@@ -178,9 +178,10 @@ import { ReviewUndoStack } from "./utils/reviewUndo";
 import { renderClozeCard } from "./utils/cloze";
 import type { DueReviewPromptRecord, ReviewQueueStats } from "./utils/reviewIo";
 import { getDailyReviewUsage, getDueReviewPrompts, getReviewHistory, getReviewQueueStats, getRecentReviewEvents, getReviewSchedule, recordReviewEvent, rescheduleReviewPrompt, undoReviewEventIpc } from "./utils/reviewIo";
-import { limitReviewSession } from "./utils/reviewSession";
+import { limitReviewSession, removeUpcomingPrompt } from "./utils/reviewSession";
 import type { RecentReviewEventRecord } from "./utils/reviewIo";
 import { PromptRepairModal } from "./components/PromptRepairModal";
+import { PromptLibrary, type PromptChange } from "./components/PromptLibrary";
 import { SettingsReview } from "./components/SettingsReview";
 import { hasRepeatedFailures, type PromptRepairResult } from "./utils/promptRepair";
 import { applyQueueControl, DEFAULT_REVIEW_QUEUE_PREFERENCES, type ReviewQueuePreferences } from "./utils/queueControls";
@@ -4316,6 +4317,8 @@ export function ReviewView({
   const [error, setError] = useState<string | null>(null);
   const [repairPrompt, setRepairPrompt] = useState<{ prompt: ReviewPromptRecord; failureCount: number } | null>(null);
   const [editingPrompt, setEditingPrompt] = useState<ReviewPromptRecord | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryRefresh, setLibraryRefresh] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [completedToday, setCompletedToday] = useState(0);
   const [reviewedTodayMs, setReviewedTodayMs] = useState(0);
@@ -4429,16 +4432,11 @@ export function ReviewView({
       setQueueStats(stats);
 
       const active = getActiveReviewSession();
-      if (active && (active.step === 'prompt' || active.step === 'revealed') && active.queue.length > 0) {
-        const prunedQueue = pruneReviewSessionQueue(active, mergedDue, remainingDailyBudget);
-        if (prunedQueue.length === 0) {
-          setDailyLimitReached(true);
-          setSession(createReviewSession([]));
-          setActiveReviewSession(null);
-          onSessionChange?.(null);
-          return;
-        }
-
+      const prunedQueue = active && (active.step === 'prompt' || active.step === 'revealed')
+        ? pruneReviewSessionQueue(active, mergedDue, remainingDailyBudget)
+        : [];
+      // An emptied queue (every card paused, retired or moved) starts afresh; the budget was checked above.
+      if (active && prunedQueue.length > 0) {
         const prunedActive: ReviewSessionState = {
           ...active,
           queue: prunedQueue,
@@ -4806,6 +4804,7 @@ export function ReviewView({
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
         target?.isContentEditable ||
+        target?.closest?.('.prompt-library') ||
         repairPrompt ||
         editingPrompt
       ) {
@@ -4885,6 +4884,20 @@ export function ReviewView({
     ? renderClozeCard(currentPrompt.question, session.current?.clozeIndex, session.current?.revealed ?? false)
     : null;
 
+  const handlePromptsChanged = (change?: PromptChange) => {
+    setLibraryRefresh((value) => value + 1);
+    // Keep the completion screen and its unsaved synthesis in place.
+    if (session.step === 'complete') {
+      void getReviewQueueStats().then(setQueueStats).catch(() => undefined);
+      return;
+    }
+    const active = getActiveReviewSession();
+    if (active && change?.rescheduledTo && new Date(change.rescheduledTo).getTime() > Date.now()) {
+      setActiveReviewSession(removeUpcomingPrompt(active, change.promptId));
+    }
+    void reload();
+  };
+
   const applyRepair = async (result: PromptRepairResult) => {
     const [primary, ...additional] = result.prompts;
     if (!primary) return;
@@ -4899,6 +4912,7 @@ export function ReviewView({
         });
       }
       setRepairPrompt(null);
+      setLibraryRefresh((value) => value + 1);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to apply prompt repair.');
@@ -4912,11 +4926,18 @@ export function ReviewView({
           <span className="eyebrow">{queueStats.due_count} due · {queueStats.adopted_count} adopted · {queueStats.paused_count} paused</span>
           <h1>Review</h1>
         </div>
-        <button className="button compact" onClick={() => void toggleHistory()} aria-expanded={historyOpen}>
-          {historyOpen ? 'Hide review history' : 'Show review history'}
-        </button>
+        <div className="review-header-actions">
+          <button className="button compact" onClick={() => setLibraryOpen((open) => !open)} aria-expanded={libraryOpen}>
+            All prompts
+          </button>
+          <button className="button compact" onClick={() => void toggleHistory()} aria-expanded={historyOpen}>
+            {historyOpen ? 'Hide review history' : 'Show review history'}
+          </button>
+        </div>
       </div>
       <div className="destination-rule" />
+
+      {libraryOpen && <PromptLibrary refreshKey={libraryRefresh} onEdit={setEditingPrompt} onChanged={handlePromptsChanged} />}
 
       {(session.current || canUndo) && !reviewPreferences?.queuePaused && (
         <div className="review-session-toolbar">
@@ -4989,7 +5010,7 @@ export function ReviewView({
           onRepair={(result) => void applyRepair(result)}
         />
       )}
-      <PromptEditorModal isOpen={editingPrompt !== null} initialPrompt={editingPrompt} onClose={() => setEditingPrompt(null)} onSaved={() => void reload()} />
+      <PromptEditorModal isOpen={editingPrompt !== null} initialPrompt={editingPrompt} onClose={() => setEditingPrompt(null)} onSaved={(saved) => handlePromptsChanged({ promptId: saved.id })} />
 
       {reviewPreferences?.queuePaused === true ? (
         <div className="review-paused-banner" role="alert">
