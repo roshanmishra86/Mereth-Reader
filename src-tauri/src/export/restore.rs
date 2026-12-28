@@ -455,18 +455,29 @@ pub fn restore_from_backup(
         let tags_json = serde_json::to_string(&doc.tags).unwrap_or_else(|_| "[]".into());
         let collections_json =
             serde_json::to_string(&doc.collections).unwrap_or_else(|_| "[]".into());
+        // Purging a `managed_library` book deletes its PDF, so only claim one
+        // whose copy is recorded inside this profile.
+        let ownership_mode = if doc.ownership_mode == "managed_library"
+            && Path::new(&doc.filepath).starts_with(app_dir.join("documents"))
+        {
+            "managed_library"
+        } else {
+            "open_in_place"
+        };
+        // On conflict the live profile keeps its own file ownership fields.
         tx.execute(
       "INSERT INTO documents (
         id, title, filepath, sha256_hash, page_count, created_at, updated_at, provenance,
         is_favourite, is_archived, last_opened_at, tags, collections, author, subject, keywords,
-        creation_date, doi, isbn
-      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+        creation_date, doi, isbn, ownership_mode, original_filepath, removed_at
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
       ON CONFLICT(id) DO UPDATE SET
         title=excluded.title, filepath=excluded.filepath, sha256_hash=excluded.sha256_hash,
         page_count=excluded.page_count, updated_at=excluded.updated_at, provenance=excluded.provenance,
         is_favourite=excluded.is_favourite, is_archived=excluded.is_archived, last_opened_at=excluded.last_opened_at,
         tags=excluded.tags, collections=excluded.collections, author=excluded.author, subject=excluded.subject,
-        keywords=excluded.keywords, creation_date=excluded.creation_date, doi=excluded.doi, isbn=excluded.isbn",
+        keywords=excluded.keywords, creation_date=excluded.creation_date, doi=excluded.doi, isbn=excluded.isbn,
+        removed_at=excluded.removed_at",
       params![
         doc.id,
         doc.title,
@@ -487,6 +498,9 @@ pub fn restore_from_backup(
         doc.creation_date,
         doc.doi,
         doc.isbn,
+        ownership_mode,
+        doc.original_filepath,
+        doc.removed_at,
       ],
     )
     .map_err(|e| format!("Failed to restore document {}: {e}", doc.id))?;

@@ -1186,6 +1186,8 @@ impl Database {
 
 #[cfg(test)]
 mod library_removal_tests;
+#[cfg(test)]
+mod restore_drill_tests;
 
 #[cfg(test)]
 mod tests {

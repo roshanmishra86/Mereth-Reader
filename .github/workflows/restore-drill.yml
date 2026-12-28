@@ -1,0 +1,56 @@
+name: Restore drill
+
+# PRD §17.3: quarterly restore from a clean profile, with a machine-readable
+# result. The drill also runs with the unit tests in the Quality workflow.
+on:
+  schedule:
+    - cron: '0 6 1 1,4,7,10 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore-drill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev build-essential
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # Tauri embeds the built frontend at compile time.
+      - name: Build frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run restore drill
+        env:
+          MERETH_DRILL_RESULT: ${{ runner.temp }}/restore-drill.json
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib restore_drill
+
+      # Also fails the run if the drill was filtered out and wrote nothing.
+      - name: Upload drill result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restore-drill-result
+          path: ${{ runner.temp }}/restore-drill.json
+          if-no-files-found: error
+          retention-days: 90
