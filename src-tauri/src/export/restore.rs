@@ -380,11 +380,7 @@ fn restore_collections(
             .iter()
             .find(|(id, _)| *id == collection.id)
             .or_else(|| local.iter().find(|(_, name)| *name == collection.name))
-            .or_else(|| {
-                local
-                    .iter()
-                    .find(|(_, name)| name.to_lowercase() == folded)
-            });
+            .or_else(|| local.iter().find(|(_, name)| name.to_lowercase() == folded));
         match existing {
             Some((_, name)) => {
                 if *name != collection.name {
@@ -513,8 +509,7 @@ pub fn restore_from_backup(
                 collections.push(name);
             }
         }
-        let collections_json =
-            serde_json::to_string(&collections).unwrap_or_else(|_| "[]".into());
+        let collections_json = serde_json::to_string(&collections).unwrap_or_else(|_| "[]".into());
         // Purging a `managed_library` book deletes its PDF, so only claim one
         // whose copy is recorded inside this profile.
         let ownership_mode = if doc.ownership_mode == "managed_library"
