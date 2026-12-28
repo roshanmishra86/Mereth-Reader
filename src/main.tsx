@@ -14,7 +14,8 @@ import {
   extractOrderedText,
   PageTextContent,
 } from "./utils/pdfUtils";
-import { createDocumentRecord, DocumentRecord, OwnershipMode } from "./utils/pdfImport";
+import { DocumentRecord, OwnershipMode } from "./utils/pdfImport";
+import { registerPdf } from "./utils/pdfRegistration";
 import {
   loadPdfDocument,
   evictPdfDocument,
@@ -26,6 +27,7 @@ import {
 import { ImportModal } from "./components/ImportModal";
 import { Icon, IconName } from "./components/icons";
 import { MissingFileBanner } from "./components/MissingFileBanner";
+import { ConfirmPurgeDialog } from "./components/ConfirmPurgeDialog";
 import { DeepLinkRoute, parseDeepLinkTS } from "./utils/launchRouting";
 import {
   measurePdfPageGeometry,
@@ -69,7 +71,7 @@ import { NotesView } from "./components/NotesView";
 import { NotesWorkspace } from "./components/NotesWorkspace";
 import { JobQueueDrawer } from "./components/JobQueueDrawer";
 import { DuplicateConfirmModal } from "./components/DuplicateConfirmModal";
-import { CollectionItem } from "./utils/libraryUtils";
+import { CollectionItem, removeCollectionFromDocument, renameCollectionInDocument } from "./utils/libraryUtils";
 import { BackgroundJob, JobQueueManager, createBackgroundJob, prioritizePageWindow } from "./utils/jobQueue";
 import { DuplicateConfirmationState, checkDuplicateFingerprint, resolveDuplicateAction, DuplicateResolutionAction } from "./utils/duplicateCheck";
 import {
@@ -201,6 +203,7 @@ import { pendingWork } from './utils/pendingWork';
 import {
   checkDestination,
   resolveDestinationSafety,
+  suggestCopyPath,
 } from "./utils/destinationSafety";
 
 type Destination = "library" | "reader" | "notes" | "knowledge" | "review" | "settings";
@@ -250,7 +253,7 @@ function Glyph({ name }: { name: IconName }) {
   return <Icon name={name} />;
 }
 
-function App() {
+export function App() {
   // The app opens to the Library. With no documents it shows honest empty
   // states — there is no bundled demo document and no fabricated content.
   const [destination, setDestination] = useState<Destination>("library");
@@ -272,6 +275,8 @@ function App() {
   const [dbReady, setDbReady] = useState(false);
   const pendingLaunchRoutesRef = useRef<LaunchRoutePayload[]>([]);
   useEffect(() => { documentsRef.current = documents; }, [documents]);
+  const removedDocumentsRef = useRef<DocumentRecord[]>([]);
+  useEffect(() => { removedDocumentsRef.current = removedDocuments; }, [removedDocuments]);
   const [activeSession, setActiveSession] = useState<ReadingSessionState | null>(null);
   const [collections, setCollections] = useState<CollectionItem[]>([]);
 
@@ -437,6 +442,10 @@ function App() {
     }
     // Task 2.9 gate mark (dev-only) so boot failures are attributable.
     perfMark(`route.payload:${JSON.stringify(payload).slice(0, 160)}`);
+    if (payload.error) {
+      setOperationError(payload.error);
+      return;
+    }
     const docPath = payload.target_document_path ?? payload.targetDocumentPath;
     if (docPath) {
       const existing = documentsRef.current.find((d) => d.filepath === docPath || d.original_filepath === docPath);
@@ -473,6 +482,10 @@ function App() {
       }
     }
   };
+
+  // Long-lived listeners call through this ref to reach the current handler.
+  const launchRouteHandlerRef = useRef(handleLaunchRoutePayload);
+  launchRouteHandlerRef.current = handleLaunchRoutePayload;
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedReviewPromptId, setSelectedReviewPromptId] = useState<string | null>(null);
@@ -720,6 +733,7 @@ function App() {
           documentsRef.current = docs;
           setDocuments(docs);
         }
+        removedDocumentsRef.current = removed ?? [];
         setRemovedDocuments(removed ?? []);
 
         const cols = await invoke<CollectionItem[]>("db_get_collections");
@@ -758,7 +772,7 @@ function App() {
         dbReadyRef.current = true;
         setDbReady(true);
         const pendingRoutes = pendingLaunchRoutesRef.current.splice(0);
-        for (const route of pendingRoutes) handleLaunchRoutePayload(route);
+        for (const route of pendingRoutes) launchRouteHandlerRef.current(route);
       } catch {
         // Dev preview environment fallback
       }
@@ -766,28 +780,36 @@ function App() {
     initDbAndLoadData();
   }, []);
 
-  // Launch handlers read documentsRef, so library updates need no resubscription.
+  // Tauri single-instance launch routing listener and initial launch route check
+  // Registered once: re-subscribing would leave gaps in which a second launch is
+  // lost. The ref guards the initial route against StrictMode's double mount,
+  // which would otherwise open and parse the same document twice.
+  const initialRouteConsumedRef = useRef(false);
   useEffect(() => {
-    let disposed = false;
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     async function setupLaunchListener() {
       try {
-        unlisten = await listen<LaunchRoutePayload>("launch-route", ({ payload }) => {
-          if (!disposed && payload) handleLaunchRoutePayload(payload);
+        const stop = await listen<LaunchRoutePayload>("launch-route", (event) => {
+          if (event.payload) launchRouteHandlerRef.current(event.payload);
         });
-        if (disposed) {
-          unlisten();
+        if (cancelled) {
+          stop();
           return;
         }
+        unlisten = stop;
         const initialRoute = await invoke<LaunchRoutePayload>("cmd_get_initial_launch_route");
-        if (!disposed && initialRoute) handleLaunchRoutePayload(initialRoute);
+        if (!cancelled && initialRoute && !initialRouteConsumedRef.current) {
+          initialRouteConsumedRef.current = true;
+          launchRouteHandlerRef.current(initialRoute);
+        }
       } catch {
         // The browser preview has no native launch events.
       }
     }
     void setupLaunchListener();
     return () => {
-      disposed = true;
+      cancelled = true;
       unlisten?.();
     };
   }, []);
@@ -818,7 +840,8 @@ function App() {
         closeActiveDocument();
       }
       const target = event.target as HTMLElement;
-      const tag = target.tagName.toLowerCase();
+      // The target is the window itself when nothing in the page is focused.
+      const tag = target.tagName?.toLowerCase();
       if (tag !== 'input' && tag !== 'textarea' && tag !== 'select' && tag !== 'button' && !target.isContentEditable) {
         if (event.key.toLowerCase() === "r" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
           setDestination("reader");
@@ -1085,19 +1108,14 @@ function App() {
       if (!metadata.exists) throw new Error(`The PDF no longer exists at ${path}`);
       const existing = documentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
       if (existing) { await openDocument(existing); return; }
-      let record = createDocumentRecord({
-        title: metadata.filename.replace(/\.pdf$/i, ''), filepath: metadata.filepath,
-        original_filepath: mode === 'managed_library' ? metadata.filepath : undefined, sha256_hash: metadata.sha256_hash,
-        page_count: Math.max(1, metadata.page_count), ownership_mode: mode,
-      });
-      if (mode === 'managed_library') {
-        record = await invoke<DocumentRecord>('db_import_managed_document', {
-          sourcePath: metadata.filepath,
-          doc: record,
-        });
-      } else {
-        await invoke('db_add_document', { doc: record });
+      // A removed book keeps its record and annotations: bring that one back
+      // instead of registering the same PDF a second time.
+      const removed = removedDocumentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
+      if (removed) {
+        if (!await restoreAndOpen(removed.id)) setDestination('library');
+        return;
       }
+      const record = await registerPdf(metadata, mode);
       setDocuments((current) => [record, ...current.filter((doc) => doc.id !== record.id)]);
       await openDocument(record);
       perfMark(`open.source:${source}`);
@@ -1174,9 +1192,16 @@ function App() {
 
   const handleToggleFavourite = async (docId: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
+    setOperationError(null);
     try {
       await invoke("db_toggle_favourite", { id: docId, isFavourite: newStatus });
-    } catch {}
+    } catch (error) {
+      // Without Tauri (dev preview) there is no database, so the change stays in memory.
+      if (isTauri()) {
+        setOperationError(`Could not ${newStatus ? "favourite" : "unfavourite"} this document: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
 
     setDocuments((prev) =>
       prev.map((d) => (d.id === docId ? { ...d, is_favourite: newStatus } : d))
@@ -1185,9 +1210,16 @@ function App() {
 
   const handleToggleArchive = async (docId: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
+    setOperationError(null);
     try {
       await invoke("db_toggle_archive", { id: docId, isArchived: newStatus });
-    } catch {}
+    } catch (error) {
+      // Without Tauri (dev preview) there is no database, so the change stays in memory.
+      if (isTauri()) {
+        setOperationError(`Could not ${newStatus ? "archive" : "unarchive"} this document: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
 
     setDocuments((prev) =>
       prev.map((d) => (d.id === docId ? { ...d, is_archived: newStatus } : d))
@@ -1203,6 +1235,21 @@ function App() {
 
   const handleUpdateCollections = (newCollections: CollectionItem[]) => {
     setCollections(newCollections);
+  };
+
+  // The database has already renamed these; bring the loaded records in line.
+  const handleRenameCollection = (oldName: string, newName: string) => {
+    const rename = (doc: DocumentRecord) => renameCollectionInDocument(doc, oldName, newName);
+    setDocuments((prev) => prev.map(rename));
+    setRemovedDocuments((prev) => prev.map(rename));
+    setActiveDocument((doc) => (doc ? rename(doc) : doc));
+  };
+
+  const handleDeleteCollection = (name: string) => {
+    const remove = (doc: DocumentRecord) => removeCollectionFromDocument(doc, name);
+    setDocuments((prev) => prev.map(remove));
+    setRemovedDocuments((prev) => prev.map(remove));
+    setActiveDocument((doc) => (doc ? remove(doc) : doc));
   };
 
   // Text extraction job management (FR-7.6), keyed off the ACTIVE DOCUMENT so
@@ -1448,6 +1495,12 @@ function App() {
   };
 
   function handleImportComplete(newDoc: DocumentRecord) {
+    if (newDoc.removed_at) {
+      void restoreAndOpen(newDoc.id);
+      setImportOpen(false);
+      return;
+    }
+
     // Opening a document already in the Library must not be treated as a new
     // import; it should simply take the reader to that existing record.
     const existingDocument = documents.find((document) => document.id === newDoc.id);
@@ -1496,7 +1549,10 @@ function App() {
     setActiveDocument(updatedDoc);
   }
 
+  // Ordinary removal is recoverable: the record, its annotations and its files
+  // are kept and can be restored from Recently Removed.
   async function handleDeleteRecord(docId: string) {
+    setOperationError(null);
     try {
       await invoke('db_remove_document', { id: docId });
     } catch (error) {
@@ -1504,24 +1560,45 @@ function App() {
       return;
     }
     const removed = documentsRef.current.find((doc) => doc.id === docId);
-    if (removed) setRemovedDocuments((items) => [{ ...removed, removed_at: new Date().toISOString() }, ...items]);
-    setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    if (activeDocument?.id === docId) {
-      evictPdfDocument(activeDocument.id);
-      closeActiveDocument();
+    documentsRef.current = documentsRef.current.filter((doc) => doc.id !== docId);
+    if (removed) {
+      const record = { ...removed, removed_at: new Date().toISOString() };
+      removedDocumentsRef.current = [record, ...removedDocumentsRef.current];
+      setRemovedDocuments((items) => [record, ...items]);
     }
+    setDocuments((prev) => prev.filter((d) => d.id !== docId));
+    durableIndexer.cancel(docId);
+    for (const job of jobQueueManager.getJobs()) {
+      if (job.document_id === docId && (job.status === 'running' || job.status === 'pending')) handleCancelJob(job.id);
+    }
+    if (activeDocumentRef.current?.id === docId) closeActiveDocument();
+    else evictPdfDocument(docId);
   }
 
-  async function handleRestoreDocument(docId: string) {
+  // Reads only refs and state setters: it is reachable from listeners that
+  // were registered on the first render.
+  async function handleRestoreDocument(docId: string): Promise<DocumentRecord | null> {
     setOperationError(null);
     try {
       await invoke('db_restore_document', { id: docId });
-      const restored = removedDocuments.find((doc) => doc.id === docId);
-      if (restored) setDocuments((items) => [{ ...restored, removed_at: null }, ...items]);
-      setRemovedDocuments((items) => items.filter((doc) => doc.id !== docId));
     } catch (error) {
       setOperationError(`Could not restore this document: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
     }
+    const removed = removedDocumentsRef.current.find((doc) => doc.id === docId);
+    if (!removed) return null;
+    const restored = { ...removed, removed_at: null };
+    removedDocumentsRef.current = removedDocumentsRef.current.filter((doc) => doc.id !== docId);
+    documentsRef.current = [restored, ...documentsRef.current];
+    setRemovedDocuments((items) => items.filter((doc) => doc.id !== docId));
+    setDocuments((items) => [restored, ...items.filter((doc) => doc.id !== docId)]);
+    return restored;
+  }
+
+  async function restoreAndOpen(docId: string): Promise<boolean> {
+    const restored = await handleRestoreDocument(docId);
+    if (restored) await openDocument(restored);
+    return Boolean(restored);
   }
 
   async function handlePurgeDocument(doc: DocumentRecord, keepNotes: boolean) {
@@ -1530,8 +1607,8 @@ function App() {
       await invoke('db_purge_document', { id: doc.id, keepNotes });
       setDocuments((items) => items.filter((item) => item.id !== doc.id));
       setRemovedDocuments((items) => items.filter((item) => item.id !== doc.id));
-      evictPdfDocument(doc.id);
-      if (activeDocument?.id === doc.id) closeActiveDocument();
+      if (activeDocumentRef.current?.id === doc.id) closeActiveDocument();
+      else evictPdfDocument(doc.id);
     } catch (error) {
       setOperationError(`Could not permanently delete this document: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
@@ -1705,8 +1782,10 @@ function App() {
             onToggleArchive={handleToggleArchive}
             onUpdateDocument={handleUpdateDocument}
             onUpdateCollections={handleUpdateCollections}
-            onRestoreDocument={(id) => void handleRestoreDocument(id)}
+            onRenameCollection={handleRenameCollection}
+            onDeleteCollection={handleDeleteCollection}
             onRemoveDocument={(id) => void handleDeleteRecord(id)}
+            onRestoreDocument={(id) => void handleRestoreDocument(id)}
             onPurgeDocument={handlePurgeDocument}
           />
         )}
@@ -1780,6 +1859,7 @@ function App() {
         onClose={() => { setImportOpen(false); setInitialImportPath(null); }}
         onImportComplete={handleImportComplete}
         existingDocuments={documents}
+        removedDocuments={removedDocuments}
         initialFilePath={initialImportPath}
         mode={pdfEntryMode}
       />
@@ -3539,6 +3619,7 @@ function Reader(props: ReaderProps) {
 export function RightPane(props: ReaderProps) {
   const tabs: Array<[typeof props.rightTab, string]> = [["annotations", "Annotations"], ["note", "Note"]];
   const list = props.annotationsList || [];
+  const [pendingPurgeId, setPendingPurgeId] = useState<string | null>(null);
   const [documentNotes, setDocumentNotes] = useState<NoteRecord[]>([]);
   const [noteAnchors, setNoteAnchors] = useState<Map<string, NoteSourceAnchorRecord>>(new Map());
   const [selectedNote, setSelectedNote] = useState<NoteRecord | null>(null);
@@ -4006,7 +4087,7 @@ export function RightPane(props: ReaderProps) {
                     </button>
                     <button
                       className="button micro danger"
-                      onClick={() => void props.onPurgeAnnotation(item.id)}
+                      onClick={() => setPendingPurgeId(item.id)}
                       title="Purge permanently — this cannot be undone"
                     >
                       Purge
@@ -4016,6 +4097,16 @@ export function RightPane(props: ReaderProps) {
               ))}
             </div>
           )}
+
+          <ConfirmPurgeDialog
+            item={pendingPurgeId ? 'annotation' : null}
+            onCancel={() => setPendingPurgeId(null)}
+            onConfirm={() => {
+              const id = pendingPurgeId;
+              setPendingPurgeId(null);
+              if (id) void props.onPurgeAnnotation(id);
+            }}
+          />
 
           {props.embeddedImportCounts &&
             props.embeddedImportCounts.newCount + props.embeddedImportCounts.duplicateCount > 0 && (
@@ -5083,7 +5174,7 @@ export function ReviewView({
   );
 }
 
-function SettingsView({
+export function SettingsView({
   appearance,
   onUpdateAppearance,
   palette,
@@ -5110,6 +5201,7 @@ function SettingsView({
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [backupJson, setBackupJson] = useState('');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportWriting, setExportWriting] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticCounts, setDiagnosticCounts] = useState({
     documentCount: 0, annotationCount: 0, noteCount: 0, reviewPromptCount: 0, reviewEventCount: 0,
@@ -5119,7 +5211,8 @@ function SettingsView({
   const [exportConflict, setExportConflict] = useState<{
     format: ExportFormat;
     destination: string;
-    diffPreview: string;
+    fingerprint: string;
+    preview: string;
   } | null>(null);
 
   const diagnosticReport = buildDiagnosticReport(
@@ -5143,15 +5236,17 @@ function SettingsView({
     }
   };
 
-  const writeExport = async (format: ExportFormat, destination: string) => {
+  // `approvedFingerprint` names the exact content the user agreed to replace.
+  // The native writer refuses if the destination holds anything else.
+  const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null) => {
     if (format === 'markdown') {
-      await invoke('db_export_markdown_package', { destinationDir: destination });
+      await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint });
     } else if (format === 'json_backup') {
-      await invoke('db_create_json_backup', { destinationFile: destination });
+      await invoke('db_create_json_backup', { destinationFile: destination, approvedFingerprint });
     } else if (format === 'review_csv') {
-      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: ',' });
+      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: ',', approvedFingerprint });
     } else if (format === 'review_tsv') {
-      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: '\t' });
+      await invoke('db_export_review_csv', { destinationFile: destination, delimiter: '\t', approvedFingerprint });
     } else {
       throw new Error('Annotated PDF copy export is not connected to a native writer in this build.');
     }
@@ -5160,23 +5255,28 @@ function SettingsView({
 
   const runExport = async (format: ExportFormat, destination: string) => {
     if (!destination) throw new Error('Choose an explicit destination first.');
+    setExportStatus(null);
     const decision = resolveDestinationSafety(await checkDestination(destination));
     if (decision.action === 'confirm_overwrite') {
-      setExportConflict({ format, destination, diffPreview: decision.diffPreview });
+      setExportConflict({ format, destination, fingerprint: decision.fingerprint, preview: decision.preview });
       return;
     }
-    await writeExport(format, destination);
+    await writeExport(format, destination, null);
   };
 
-  const resolveConflict = async (copyPath?: string) => {
-    if (!exportConflict) return;
-    const { format, destination } = exportConflict;
+  // The export dialog has closed by now, so failures are shown on the page.
+  const resolveExportConflict = async (resolve: (conflict: NonNullable<typeof exportConflict>) => Promise<void>) => {
+    const conflict = exportConflict;
     setExportConflict(null);
+    if (!conflict) return;
+    setExportStatus(null);
+    setExportWriting(true);
     try {
-      if (copyPath) await runExport(format, copyPath);
-      else await writeExport(format, destination);
+      await resolve(conflict);
     } catch (error) {
-      setExportStatus(`Export failed: ${String(error)}`);
+      setExportStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setExportWriting(false);
     }
   };
 
@@ -5298,8 +5398,8 @@ function SettingsView({
             <p>Create readable packages or a complete backup containing evidence and area-capture files.</p>
             <div className="destination-rule" />
             <div className="setting-state">
-              <div><b>Export</b><p>Choose a Markdown package, JSON backup, or CSV or TSV review table.</p></div>
-              <button className="wide-action primary" onClick={() => setExportOpen(true)}>Export...</button>
+              <div><b>Export</b><p>Write Markdown, a JSON backup, or review CSV/TSV through the native destination picker. Annotated PDF copy is shown but awaits its native writer.</p></div>
+              <button className="wide-action primary" disabled={exportWriting} onClick={() => setExportOpen(true)}>Export...</button>
             </div>
             <div className="setting-state">
               <div><b>Local diagnostics</b><p>Inspect aggregate system and storage counts before copying or saving them. No document or note content is included.</p></div>
@@ -5309,6 +5409,7 @@ function SettingsView({
               <textarea id="restore-json" rows={8} value={backupJson} onChange={(event) => setBackupJson(event.target.value)} placeholder="Paste the contents of a Mereth JSON backup." />
             </label>
             <button className="wide-action" disabled={!backupJson.trim()} onClick={() => setRestoreOpen(true)}>Preview restore</button>
+            {exportWriting && <p role="status">Exporting…</p>}
             {exportStatus && <p role="status">{exportStatus}</p>}
             <ExportModal isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={runExport} onChooseDestination={chooseNativeExportDestination} />
             <DiagnosticExportModal
@@ -5333,9 +5434,11 @@ function SettingsView({
             <DestinationConflictModal
               isOpen={Boolean(exportConflict)}
               path={exportConflict?.destination ?? ''}
-              diffPreview={exportConflict?.diffPreview ?? ''}
-              onOverwrite={() => void resolveConflict()}
-              onRename={(path) => void resolveConflict(path)}
+              preview={exportConflict?.preview ?? ''}
+              onOverwrite={() => void resolveExportConflict((conflict) =>
+                writeExport(conflict.format, conflict.destination, conflict.fingerprint))}
+              onRename={() => void resolveExportConflict((conflict) =>
+                runExport(conflict.format, suggestCopyPath(conflict.destination)))}
               onCancel={() => setExportConflict(null)}
             />
           </div>

@@ -162,6 +162,20 @@ export function deleteCollection(collections: CollectionItem[], id: string): Col
   return collections.filter((col) => col.id !== id);
 }
 
+/**
+ * Whether renaming collection `id` to `newName` would clash with another one.
+ * Case-insensitive like creation, except that a collection may always change the
+ * case of its own name, unless another already has that exact spelling.
+ */
+export function isCollectionNameTaken(collections: CollectionItem[], id: string, newName: string): boolean {
+  const name = newName.trim();
+  const folded = name.toLowerCase();
+  const caseOnly = collections.find((col) => col.id === id)?.name.toLowerCase() === folded;
+  return collections.some(
+    (col) => col.id !== id && (col.name === name || (!caseOnly && col.name.toLowerCase() === folded))
+  );
+}
+
 export function addDocumentToCollection(doc: DocumentRecord, collectionName: string): DocumentRecord {
   const currentCols = doc.collections ? [...doc.collections] : [];
   if (!currentCols.includes(collectionName)) {
@@ -188,4 +202,21 @@ export function addTagToDocument(doc: DocumentRecord, tag: string): DocumentReco
 export function removeTagFromDocument(doc: DocumentRecord, tag: string): DocumentRecord {
   const currentTags = doc.tags ? doc.tags.filter((t) => t !== tag) : [];
   return { ...doc, tags: currentTags };
+}
+
+/** Mirrors the native rename: documents reference collections by name. */
+export function renameCollectionInDocument<T extends { collections?: string[] }>(
+  doc: T,
+  oldName: string,
+  newName: string
+): T {
+  if (!doc.collections?.includes(oldName)) return doc;
+  const renamed = doc.collections.map((name) => (name === oldName ? newName : name));
+  return { ...doc, collections: [...new Set(renamed)] };
+}
+
+/** Mirrors the native delete. */
+export function removeCollectionFromDocument<T extends { collections?: string[] }>(doc: T, name: string): T {
+  if (!doc.collections?.includes(name)) return doc;
+  return { ...doc, collections: doc.collections.filter((c) => c !== name) };
 }

@@ -1,20 +1,19 @@
-import { suggestCopyPath } from '../utils/destinationSafety';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { evaluateResilientState } from '../utils/resilientStateMatrix';
 
 interface DestinationConflictModalProps {
   isOpen: boolean;
   path: string;
-  diffPreview: string;
+  preview: string;
   onOverwrite: () => void;
-  onRename: (path: string) => void;
+  onRename: () => void;
   onCancel: () => void;
 }
 
 export function DestinationConflictModal({
   isOpen,
   path,
-  diffPreview,
+  preview,
   onOverwrite,
   onRename,
   onCancel,
@@ -28,12 +27,12 @@ export function DestinationConflictModal({
         <button className="modal-close" type="button" onClick={onCancel} aria-label="Close destination conflict">x</button>
         <span className="eyebrow">Export conflict</span>
         <h2 id="destination-conflict-title">{resilientState.title}</h2>
-        <p>{resilientState.description}</p>
-        <strong>{path}</strong>
-        <pre>{diffPreview}</pre>
+        <p>{resilientState.description} Check what is there now before replacing it. In a folder, only files with the same name as exported ones are replaced.</p>
+        <p><b>{path}</b></p>
+        <pre>{preview}</pre>
         <div className="modal-actions">
           <button className="button" type="button" onClick={onCancel}>Cancel</button>
-          <button className="button" type="button" onClick={() => onRename(suggestCopyPath(path))}>Rename copy</button>
+          <button className="button" type="button" onClick={onRename}>Rename copy</button>
           <button className="button primary" type="button" onClick={onOverwrite}>Overwrite</button>
         </div>
       </section>

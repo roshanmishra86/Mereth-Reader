@@ -129,7 +129,8 @@ release-specific evidence above or make the incomplete suite green.
 - Review CSV/TSV are exposed through the native destination picker.
   Annotated-PDF copy is listed but unavailable because no native writer command
   exists yet.
-- Export cancellation/progress and atomic-write behavior have not been proven.
+- Exports cannot be cancelled. Atomic writes and confirmed overwrites are
+  implemented in source after v0.1.5 and tested on Linux, not on Windows.
 - OCR-dependent text search and text annotations are unavailable for scanned
   PDFs; viewing and area capture are the intended fallback.
 - Optional local AI, macOS/Linux packaging, other document formats, sync, and

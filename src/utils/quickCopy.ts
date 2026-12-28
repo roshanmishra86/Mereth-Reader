@@ -31,6 +31,7 @@ function sourceFor(item: QuickCopyItem): QuickCopySource {
   }
   if (item.kind === 'evidence') {
     return { ...source, documentId: source.documentId ?? item.record.document_id, pageIndex: source.pageIndex ?? item.record.page_index,
+      sourceTitle: source.sourceTitle ?? (item.record.source_title || undefined),
       pageLabel: source.pageLabel ?? item.record.page_label, annotationId: source.annotationId ?? item.record.annotation_id, noteId: source.noteId ?? item.record.note_id };
   }
   if (item.kind === 'note') return { ...source, documentId: source.documentId ?? item.record.document_id, noteId: source.noteId ?? item.record.id };

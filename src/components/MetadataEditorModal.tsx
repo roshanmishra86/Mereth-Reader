@@ -1,6 +1,6 @@
 import { Icon } from './icons';
 import React, { useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { DocumentRecord } from '../utils/pdfImport';
 import { CollectionItem } from '../utils/libraryUtils';
 import { parseEmbeddedPdfInfo } from '../utils/metadataUtils';
@@ -94,8 +94,13 @@ export function MetadataEditorModal({
 
     try {
       await invoke('db_update_document_metadata', { doc: updatedDoc });
-    } catch {
-      // Dev mode fallback
+    } catch (err) {
+      // Without Tauri (dev preview) there is no database, so the change stays in memory.
+      if (isTauri()) {
+        setError(`Could not save the metadata: ${err instanceof Error ? err.message : String(err)}`);
+        setIsSaving(false);
+        return;
+      }
     }
 
     onSave(updatedDoc);
@@ -103,10 +108,15 @@ export function MetadataEditorModal({
     onClose();
   };
 
-  const trapRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose });
+  // Closing mid-save would discard the typed values and hide a failure.
+  const handleClose = () => {
+    if (!isSaving) onClose();
+  };
+
+  const trapRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose: handleClose });
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" onClick={handleClose}>
       <div
         ref={trapRef}
         className="sheet metadata-editor-sheet"
@@ -117,12 +127,10 @@ export function MetadataEditorModal({
       >
         <header className="sheet-header">
           <h3 id="metadata-editor-title">Edit Document Metadata (FR-7.4)</h3>
-          <button className="icon-button" onClick={onClose} aria-label="Close editor"><Icon name="x" /></button>
+          <button className="icon-button" onClick={handleClose} aria-label="Close editor"><Icon name="x" /></button>
         </header>
 
         <form onSubmit={handleSave} className="sheet-body form-grid">
-          {error && <div className="banner warning">{error}</div>}
-
           <div className="metadata-actions-top">
             <button
               type="button"
@@ -276,6 +284,8 @@ export function MetadataEditorModal({
             <span><strong>Pages:</strong> {doc.page_count}</span>
             <span><strong>Path:</strong> {doc.filepath}</span>
           </div>
+
+          {error && <div className="banner warning" role="alert">{error}</div>}
 
           <footer className="sheet-footer">
             <button type="button" className="button secondary" onClick={onClose} disabled={isSaving}>

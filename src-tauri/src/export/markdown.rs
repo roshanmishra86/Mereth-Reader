@@ -8,10 +8,9 @@
 //! - `manifest.json`: Structured package manifest (schema: `mereth.markdown-package`).
 
 use crate::db::Database;
-use crate::export::write_file_atomic;
+use crate::export::destination::{PackageStaging, MANIFEST_FILE};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -44,22 +43,9 @@ pub fn export_markdown_package(
     db: &Database,
     app_dir: &Path,
     destination_dir: &str,
+    approved_fingerprint: Option<&str>,
 ) -> Result<MarkdownPackageManifest, String> {
-    let dest_path = Path::new(destination_dir);
-    if !dest_path.exists() {
-        fs::create_dir_all(dest_path)
-            .map_err(|e| format!("Failed to create export directory: {e}"))?;
-    }
-
-    let notes_dir = dest_path.join("notes");
-    let sources_dir = dest_path.join("sources");
-    let assets_dir = dest_path.join("assets");
-    let reviews_dir = dest_path.join("reviews");
-
-    fs::create_dir_all(&notes_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&sources_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&reviews_dir).map_err(|e| e.to_string())?;
+    let mut package = PackageStaging::begin(destination_dir, approved_fingerprint)?;
 
     let mut note_entries: Vec<ManifestEntry> = Vec::new();
     let mut source_entries: Vec<ManifestEntry> = Vec::new();
@@ -75,7 +61,6 @@ pub fn export_markdown_package(
     // 1. Export Notes
     for note in &notes {
         let filename = format!("{}.md", note.id);
-        let note_file_path = notes_dir.join(&filename);
         let rel_path = format!("notes/{filename}");
 
         let frontmatter = format!(
@@ -97,8 +82,7 @@ pub fn export_markdown_package(
                 }
             }
         }
-        write_file_atomic(&note_file_path, content.as_bytes())
-            .map_err(|e| format!("Failed to write note file: {e}"))?;
+        package.write(&rel_path, content.as_bytes())?;
 
         note_entries.push(ManifestEntry {
             id: note.id.clone(),
@@ -112,7 +96,6 @@ pub fn export_markdown_package(
     let documents = db.get_documents()?;
     for doc in &documents {
         let filename = format!("source_{}.md", doc.id);
-        let source_file_path = sources_dir.join(&filename);
         let rel_path = format!("sources/{filename}");
 
         let annotations = db.get_annotations_for_document(&doc.id, false)?;
@@ -147,8 +130,7 @@ pub fn export_markdown_package(
             }
         }
 
-        write_file_atomic(&source_file_path, doc_content.as_bytes())
-            .map_err(|e| format!("Failed to write source file: {e}"))?;
+        package.write(&rel_path, doc_content.as_bytes())?;
 
         source_entries.push(ManifestEntry {
             id: doc.id.clone(),
@@ -168,11 +150,9 @@ pub fn export_markdown_package(
                 let src_file = app_dir.join(&asset.relative_path);
                 if src_file.exists() {
                     let asset_filename = format!("{}.png", asset.id);
-                    let target_path = assets_dir.join(&asset_filename);
                     let rel_path = format!("assets/{asset_filename}");
 
-                    fs::copy(&src_file, &target_path)
-                        .map_err(|e| format!("Failed to copy asset {}: {e}", asset.id))?;
+                    package.copy(&src_file, &rel_path)?;
 
                     asset_entries.push(ManifestEntry {
                         id: asset.id.clone(),
@@ -188,7 +168,6 @@ pub fn export_markdown_package(
     // 4. Export Reviews
     let prompts = db.list_review_prompts(Some("adopted"))?;
     if !prompts.is_empty() {
-        let reviews_file_path = reviews_dir.join("review_prompts.md");
         let rel_path = "reviews/review_prompts.md".to_string();
 
         let mut review_content = "# Review Prompts\n\n".to_string();
@@ -198,8 +177,7 @@ pub fn export_markdown_package(
                 p.question, p.prompt_type, p.answer
             ));
         }
-        write_file_atomic(&reviews_file_path, review_content.as_bytes())
-            .map_err(|e| format!("Failed to write reviews file: {e}"))?;
+        package.write(&rel_path, review_content.as_bytes())?;
 
         review_entries.push(ManifestEntry {
             id: "adopted_prompts".to_string(),
@@ -226,10 +204,10 @@ pub fn export_markdown_package(
         reviews: review_entries,
     };
 
-    let manifest_path = dest_path.join("manifest.json");
     let manifest_json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
-    write_file_atomic(&manifest_path, format!("{manifest_json}\n").as_bytes())
-        .map_err(|e| format!("Failed to write package manifest: {e}"))?;
+    package.write(MANIFEST_FILE, format!("{manifest_json}\n").as_bytes())?;
+    package.commit()?;
+    let manifest_path = Path::new(destination_dir).join(MANIFEST_FILE);
 
     // 6. Record export in database
     let total_items = (manifest.notes.len()
@@ -349,7 +327,9 @@ pub fn record_export(
         now,
       ],
     )
-    .map_err(|e| format!("Failed to record export in database: {e}"))?;
+    .map_err(|e| {
+        format!("The export was written to {destination_path}, but Mereth could not add it to the export history: {e}")
+    })?;
 
     Ok(())
 }

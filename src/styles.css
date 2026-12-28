@@ -2240,3 +2240,6 @@
   display: block;
   margin-bottom: 4px;
 }
+
+/* Confirmations can open over a sheet (z-index 100). */
+.modal-backdrop.confirm-backdrop { z-index: 110; }

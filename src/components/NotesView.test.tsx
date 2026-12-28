@@ -16,6 +16,7 @@ vi.mock('./NoteEditor', () => ({
     <article className="note-reading" data-testid="mock-note-editor">
       <h2 data-testid="mock-editor-title">{props.note.title}</h2>
       <span data-testid="mock-editor-note-id">{props.note.id}</span>
+      <button data-testid="mock-editor-purge" onClick={() => props.onPurgeNote?.(props.note.id)}>Purge</button>
       <button data-testid="mock-editor-open-note-2" onClick={() => props.onOpenNote?.('note-2')}>Open Note 2</button>
       <section data-testid="mock-editor-evidence-section">
         <h3>Attached Evidence ({(props.evidenceBlocks ?? []).length})</h3>
@@ -72,6 +73,7 @@ const mockGetNoteBacklinks = vi.fn<(noteId: string) => Promise<BacklinkRecord[]>
 const mockGetForwardLinks = vi.fn<(noteId: string) => Promise<NoteLinkRecord[]>>();
 const mockGetNoteRevisions = vi.fn<() => Promise<NoteRevisionRecord[]>>();
 const mockUpdateEvidenceBlockComment = vi.fn<(blockId: string, comment: string) => Promise<void>>();
+const mockPurgeNote = vi.fn<(id: string) => Promise<void>>();
 const mockLoadAllAnnotations = vi.fn<() => Promise<AnnotationRecord[]>>();
 
 vi.mock('../utils/notesIo', async (importOriginal) => {
@@ -80,6 +82,7 @@ vi.mock('../utils/notesIo', async (importOriginal) => {
     ...actual,
     listNotes: () => mockListNotes(),
     getNoteRevisions: () => mockGetNoteRevisions(),
+    purgeNote: (id: string) => mockPurgeNote(id),
   };
 });
 
@@ -445,5 +448,27 @@ describe('NotesView evidence & backlinks visibility', () => {
     await waitFor(() => {
       expect(screen.getByTestId('mock-editor-note-id').textContent).toBe('note-2');
     });
+  });
+
+  it('warns that sole-source review prompts are deleted before purging a note', async () => {
+    mockPurgeNote.mockClear().mockResolvedValue(undefined);
+    await act(async () => {
+      render(<NotesView initialSelectedNoteId="note-1" />);
+    });
+    await waitFor(() => expect(screen.getByTestId('mock-editor-purge')).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId('mock-editor-purge'));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'Review prompts with no other source are deleted along with their review history.'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockPurgeNote).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('mock-editor-purge'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Permanently delete' }));
+    });
+    expect(mockPurgeNote).toHaveBeenCalledWith('note-1');
   });
 });

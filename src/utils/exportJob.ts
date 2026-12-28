@@ -13,25 +13,6 @@ export interface ExportDefinition {
   capability: ExportCapability;
 }
 
-/**
- * The frontend cannot make an `invoke` atomic or cancellable by itself. This
- * contract keeps those guarantees explicit until every native writer reports
- * its staging/commit lifecycle and accepts cancellation requests.
- */
-export interface ExportJobContract {
-  progress: 'native_events_required';
-  cancellation: 'native_cooperation_required';
-  atomicCommit: 'native_staging_and_rename_required';
-  cleanupAfterFailure: 'native_writer_required';
-}
-
-export const EXPORT_JOB_CONTRACT: ExportJobContract = {
-  progress: 'native_events_required',
-  cancellation: 'native_cooperation_required',
-  atomicCommit: 'native_staging_and_rename_required',
-  cleanupAfterFailure: 'native_writer_required',
-};
-
 export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
   {
     format: 'markdown',
@@ -52,7 +33,7 @@ export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
   {
     format: 'review_csv',
     label: 'Review CSV',
-    description: 'Questions, answers, cues and review schedules for spreadsheets.',
+    description: 'Prompt text, source references, schedule, and the most recent typed response for spreadsheets.',
     destinationKind: 'file',
     defaultFileName: 'mereth-review-prompts.csv',
     extensions: ['csv'],
@@ -84,7 +65,7 @@ export function getExportDefinition(format: ExportFormat): ExportDefinition {
   return definition;
 }
 
-export type ExportProgressStage = 'idle' | 'choosing_destination' | 'inspecting_destination' | 'writing' | 'committing' | 'completed' | 'failed';
+export type ExportProgressStage = 'idle' | 'choosing_destination' | 'exporting' | 'completed' | 'failed';
 
 export interface ExportProgress {
   stage: ExportProgressStage;
@@ -95,11 +76,9 @@ export function exportProgressFor(stage: ExportProgressStage): ExportProgress {
   const message: Record<ExportProgressStage, string> = {
     idle: '',
     choosing_destination: 'Choosing a native destination…',
-    inspecting_destination: 'Checking the destination for existing files…',
-    writing: 'Writing export data…',
-    committing: 'Finishing the export…',
+    exporting: 'Checking the destination and writing the export…',
     completed: 'Export completed.',
-    failed: 'Export failed. The frontend cannot verify cleanup or destination recovery; inspect the destination before retrying.',
+    failed: 'Export failed.',
   };
   return { stage, message: message[stage] };
 }

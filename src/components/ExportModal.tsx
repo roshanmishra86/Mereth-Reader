@@ -40,7 +40,7 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination }: 
       setStage('idle');
     } catch (err) {
       setStage('failed');
-      setError(err instanceof Error ? `Native destination picker failed: ${err.message}` : 'The native destination picker could not be opened.');
+      setError(`Native destination picker failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally { setBusy(false); }
   };
 
@@ -48,14 +48,15 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination }: 
     if (unavailableMessage) { setError(unavailableMessage); return; }
     if (!destination) { setError('Choose a native destination first.'); return; }
     setBusy(true); setError(null);
-    setStage('inspecting_destination');
+    setStage('exporting');
     try {
       await onExport(format, destination);
       setStage('completed');
       onClose();
     } catch (err) {
       setStage('failed');
-      setError(err instanceof Error ? err.message : exportProgressFor('failed').message);
+      // Native commands reject with plain strings.
+      setError(err instanceof Error ? err.message : String(err));
     } finally { setBusy(false); }
   };
 
@@ -79,9 +80,9 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination }: 
       </div>
       {unavailableMessage && <div className="banner" role="status">{unavailableMessage}</div>}
       {stage !== 'idle' && stage !== 'completed' && <p role="status" aria-live="polite">{exportProgressFor(stage).message}</p>}
-      <p className="form-help">Keep Mereth open until the export finishes. Interrupted exports may leave incomplete files.</p>
+      <p className="form-help">Files are written completely before they replace anything. An export cannot be cancelled once it starts, so keep Mereth open until it finishes.</p>
       {error && <div className="banner" role="alert">{error}</div>}
-      <div className="modal-actions"><button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" type="button" onClick={() => void submit()} disabled={busy || Boolean(unavailableMessage)}>{busy ? 'Preparing…' : unavailableMessage ? 'Native writer required' : 'Export'}</button></div>
+      <div className="modal-actions"><button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" type="button" onClick={() => void submit()} disabled={busy || Boolean(unavailableMessage)}>{busy ? 'Exporting…' : unavailableMessage ? 'Native writer required' : 'Export'}</button></div>
     </div>
   </div>;
 }

@@ -18,7 +18,7 @@ pub enum MigrationError {
 }
 
 /// The highest migration version this engine knows how to apply.
-const LATEST_MIGRATION_VERSION: i32 = 16;
+const LATEST_MIGRATION_VERSION: i32 = 17;
 
 /// Runs forward-only migrations.
 ///
@@ -37,6 +37,17 @@ pub fn run_migrations(
     conn: &mut Connection,
     db_dir: &Path,
     db_existed: bool,
+) -> Result<(), MigrationError> {
+    run_migrations_up_to(conn, db_dir, db_existed, LATEST_MIGRATION_VERSION)
+}
+
+/// Applies pending migrations up to and including `target`. Only tests pass a
+/// target below the latest version, to build a genuine older-schema database.
+pub(crate) fn run_migrations_up_to(
+    conn: &mut Connection,
+    db_dir: &Path,
+    db_existed: bool,
+    target: i32,
 ) -> Result<(), MigrationError> {
     // Step 1: Set WAL mode. `PRAGMA journal_mode = WAL` returns a row (the new
     // mode), so read it via query_row. execute/pragma_update/execute_batch all
@@ -86,7 +97,7 @@ pub fn run_migrations(
             }
         }
 
-        if current_version < 1 {
+        if current_version < 1 && target >= 1 {
             let tx = conn.transaction()?;
 
             tx.execute(
@@ -182,7 +193,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 2 {
+        if current_version < 2 && target >= 2 {
             let tx = conn.transaction()?;
 
             // Extend documents table with metadata fields, favourites, archive, tags, collections
@@ -231,7 +242,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 3 {
+        if current_version < 3 && target >= 3 {
             let tx = conn.transaction()?;
 
             // Create reading_sessions table for Task 2.6 session restore
@@ -263,7 +274,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 4 {
+        if current_version < 4 && target >= 4 {
             let tx = conn.transaction()?;
 
             // Task 3.1 (PRD R2): annotation records and their area-capture assets.
@@ -383,7 +394,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 5 {
+        if current_version < 5 && target >= 5 {
             let tx = conn.transaction()?;
 
             // Task 3.1 (PRD R3): notes, bounded revision history, and stable links.
@@ -484,7 +495,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 6 {
+        if current_version < 6 && target >= 6 {
             let tx = conn.transaction()?;
 
             // Task 3.1 (PRD R3): evidence blocks — the structured "Add to note"
@@ -536,7 +547,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 7 {
+        if current_version < 7 && target >= 7 {
             let tx = conn.transaction()?;
 
             // Task 3.1 (PRD R4): Remember actions, review history, and FSRS state.
@@ -646,7 +657,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 8 {
+        if current_version < 8 && target >= 8 {
             let tx = conn.transaction()?;
 
             // Task 3.1 (PRD R4): export records — format, destination, manifest,
@@ -689,7 +700,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 9 {
+        if current_version < 9 && target >= 9 {
             let tx = conn.transaction()?;
 
             // Task 3.2 (PRD §16.1): adoption never erases the original provenance.
@@ -730,7 +741,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 10 {
+        if current_version < 10 && target >= 10 {
             let tx = conn.transaction()?;
 
             // Task 3.3 (PRD FR-7.3): per-version page geometry.
@@ -765,7 +776,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 11 {
+        if current_version < 11 && target >= 11 {
             let tx = conn.transaction()?;
 
             // Task 3.3: the version-bound integrity checksum on annotations.
@@ -795,7 +806,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 12 {
+        if current_version < 12 && target >= 12 {
             // FR-9.9: allow embedded-annotation imports (deterministic_transform
             // provenance) to store highlight/underline markup without a text quote.
             // The PDF carries geometry, not guaranteed extractable text, so the quote
@@ -890,7 +901,7 @@ pub fn run_migrations(
             conn.execute("PRAGMA foreign_keys = ON", [])?;
         }
 
-        if current_version < 13 {
+        if current_version < 13 && target >= 13 {
             let has_ownership: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('documents') WHERE name = 'ownership_mode')",
         [], |row| row.get(0),
@@ -936,7 +947,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 14 {
+        if current_version < 14 && target >= 14 {
             let has_version_hash: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('pages') WHERE name = 'version_hash')",
         [], |row| row.get(0),
@@ -965,7 +976,7 @@ pub fn run_migrations(
             tx.commit()?;
         }
 
-        if current_version < 15 {
+        if current_version < 15 && target >= 15 {
             let tx = conn.transaction()?;
             tx.execute_batch("CREATE TABLE note_source_anchors (
         id TEXT PRIMARY KEY,
@@ -1012,7 +1023,7 @@ pub fn run_migrations(
             indices.into_iter().collect()
         }
 
-        if current_version < 16 {
+        if current_version < 16 && target >= 16 {
             let tx = conn.transaction()?;
             tx.execute(
                 "ALTER TABLE review_events ADD COLUMN cloze_index INTEGER NOT NULL DEFAULT 0;",
@@ -1163,6 +1174,67 @@ pub fn run_migrations(
                 [],
             )?;
             tx.commit()?;
+        }
+
+        if current_version < 17 && target >= 17 {
+            // Permanently deleting a book must not delete excerpts and comments
+            // inside surviving notes: `document_id` becomes nullable with
+            // ON DELETE SET NULL, and `source_title` keeps the book's name. A
+            // column constraint cannot be altered in place, so the table is
+            // recreated as in migration 12.
+            conn.execute("PRAGMA foreign_keys = OFF", [])?;
+            let tx = conn.transaction()?;
+            tx.execute_batch(&format!(
+                "CREATE TABLE evidence_blocks_new (
+          id TEXT PRIMARY KEY,
+          note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+          source_kind TEXT NOT NULL CHECK (source_kind IN ('quote','area_image')),
+          annotation_id TEXT REFERENCES annotations(id) ON DELETE SET NULL,
+          image_asset_id TEXT REFERENCES annotation_assets(id) ON DELETE SET NULL,
+          document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+          page_index INTEGER NOT NULL CHECK (page_index >= 0),
+          page_label TEXT NOT NULL DEFAULT '',
+          quote TEXT NOT NULL DEFAULT '',
+          color TEXT NOT NULL DEFAULT '',
+          tags TEXT NOT NULL DEFAULT '[]',
+          user_comment TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          provenance TEXT NOT NULL CHECK(provenance IN (
+            'source_extracted', 'source_ocr', 'user_authored',
+            'ai_draft', 'user_adopted_ai', 'deterministic_transform'
+          )),
+          original_provenance TEXT
+            CHECK ({ORIGINAL_PROVENANCE_SET_CHECK})
+            CHECK ({ADOPTION_CONSISTENCY_CHECK}),
+          source_title TEXT NOT NULL DEFAULT ''
+        );
+        INSERT INTO evidence_blocks_new (
+          id, note_id, source_kind, annotation_id, image_asset_id, document_id,
+          page_index, page_label, quote, color, tags, user_comment, sort_order,
+          created_at, provenance, original_provenance
+        )
+        SELECT
+          id, note_id, source_kind, annotation_id, image_asset_id, document_id,
+          page_index, page_label, quote, color, tags, user_comment, sort_order,
+          created_at, provenance, original_provenance
+        FROM evidence_blocks;
+        DROP TABLE evidence_blocks;
+        ALTER TABLE evidence_blocks_new RENAME TO evidence_blocks;
+        CREATE INDEX idx_evidence_blocks_note ON evidence_blocks(note_id);
+        CREATE INDEX idx_evidence_blocks_annotation ON evidence_blocks(annotation_id);
+        CREATE TRIGGER evidence_blocks_keep_source_title BEFORE DELETE ON documents
+        BEGIN
+          UPDATE evidence_blocks SET source_title = OLD.title WHERE document_id = OLD.id;
+        END;"
+            ))?;
+            tx.execute(
+                "INSERT INTO migration_metadata (version, applied_at, checksum)
+         VALUES (17, datetime('now'), 'migration_17_evidence_survives_document_deletion');",
+                [],
+            )?;
+            tx.commit()?;
+            conn.execute("PRAGMA foreign_keys = ON", [])?;
         }
     }
 

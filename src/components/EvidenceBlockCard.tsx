@@ -31,6 +31,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
 }) => {
   const [isEditingComment, setIsEditingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState(block.user_comment);
+  const sourceDeleted = !block.document_id;
 
   const handleSaveComment = () => {
     setIsEditingComment(false);
@@ -56,8 +57,9 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
             {block.source_kind === 'area_image' ? 'Area Image' : 'Quote'}
           </span>
           <strong style={{ color: 'var(--color-text)' }}>
-            {documentTitle || 'Document'}
+            {sourceDeleted ? block.source_title || 'Source book deleted' : documentTitle || 'Document'}
           </strong>
+          {sourceDeleted && block.source_title && <span>Source book deleted</span>}
           {documentAuthor && <span>by {documentAuthor}</span>}
           <span className="evidence-card-page">p. {block.page_label}</span>
           {block.color && (
@@ -181,14 +183,18 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
       </div>
 
       <div className="evidence-card-footer">
-        <button
-          type="button"
-          className="button micro"
-          onClick={() => onNavigateToSource(block)}
-          title="Return to original document in reader at this exact location"
-        >
-          ↗ Open in Document (p. {block.page_label})
-        </button>
+        {sourceDeleted ? (
+          <span>Source book deleted</span>
+        ) : (
+          <button
+            type="button"
+            className="button micro"
+            onClick={() => onNavigateToSource(block)}
+            title="Return to original document in reader at this exact location"
+          >
+            ↗ Open in Document (p. {block.page_label})
+          </button>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {onRemember && (
             <button

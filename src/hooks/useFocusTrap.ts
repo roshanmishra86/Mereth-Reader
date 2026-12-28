@@ -5,6 +5,8 @@ export interface UseFocusTrapOptions {
   onClose?: () => void;
   initialFocusRef?: React.RefObject<HTMLElement | null>;
   autoFocus?: boolean;
+  /** Ignore keys while another dialog is stacked on top, without releasing focus. */
+  suspended?: boolean;
 }
 
 export const FOCUSABLE_ELEMENTS_SELECTOR =
@@ -22,6 +24,7 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
   onClose,
   initialFocusRef,
   autoFocus = true,
+  suspended = false,
 }: UseFocusTrapOptions) {
   const containerRef = useRef<T | null>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
@@ -33,6 +36,11 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  const suspendedRef = useRef(suspended);
+  useEffect(() => {
+    suspendedRef.current = suspended;
+  }, [suspended]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,6 +66,8 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
       : null;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (suspendedRef.current) return;
+
       if (e.key === 'Escape' && onCloseRef.current) {
         e.stopPropagation();
         e.preventDefault();
@@ -97,7 +107,8 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
     return () => {
       if (timer !== null) clearTimeout(timer);
       document.removeEventListener('keydown', handleKeyDown, true);
-      if (previousActiveElementRef.current && typeof previousActiveElementRef.current.focus === 'function') {
+      // Restoring to <body> would only undo focus a caller placed deliberately.
+      if (previousActiveElementRef.current && previousActiveElementRef.current !== document.body && typeof previousActiveElementRef.current.focus === 'function') {
         previousActiveElementRef.current.focus();
       }
     };

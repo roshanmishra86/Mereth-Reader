@@ -3,9 +3,8 @@
 //! Generates compliant CSV / TSV files containing review cards, answers, cues, and scheduling parameters.
 
 use crate::db::Database;
+use crate::export::destination::write_file;
 use crate::export::markdown::record_export;
-use crate::export::write_file_atomic;
-use std::path::Path;
 
 /// Escapes a CSV / TSV field per RFC 4180 rules.
 pub fn escape_csv_field(field: &str, delimiter: char) -> String {
@@ -22,11 +21,28 @@ pub fn escape_csv_field(field: &str, delimiter: char) -> String {
     }
 }
 
+/// Human-readable origin of a prompt, e.g. `Book, p. 4; note: Key ideas`.
+fn source_reference(document_title: &str, page_label: &str, note_title: &str) -> String {
+    let mut parts = Vec::new();
+    if !document_title.is_empty() {
+        parts.push(if page_label.is_empty() {
+            document_title.to_string()
+        } else {
+            format!("{document_title}, p. {page_label}")
+        });
+    }
+    if !note_title.is_empty() {
+        parts.push(format!("note: {note_title}"));
+    }
+    parts.join("; ")
+}
+
 /// Exports review prompts to an RFC 4180 CSV or TSV file.
 pub fn export_review_csv(
     db: &Database,
     destination_file: &str,
     delimiter: Option<&str>,
+    approved_fingerprint: Option<&str>,
 ) -> Result<usize, String> {
     let delim_char = match delimiter {
         Some("\t") => '\t',
@@ -56,17 +72,23 @@ pub fn export_review_csv(
           COALESCE(s.last_outcome, ''),
           p.created_at,
           p.provenance,
+          COALESCE(s.cloze_index, 0),
+          COALESCE(d.title, ''),
+          COALESCE(NULLIF(a.page_label, ''), CAST(a.page_index + 1 AS TEXT), ''),
+          COALESCE(n.title, ''),
+          COALESCE((
+            SELECT e.user_response FROM review_events e
+            WHERE e.prompt_id = p.id AND e.cloze_index = COALESCE(s.cloze_index, 0)
+            ORDER BY e.reviewed_at DESC, e.rowid DESC LIMIT 1
+          ), ''),
           COALESCE(p.annotation_id, ''),
-          COALESCE(p.note_id, ''),
-          COALESCE(
-            (SELECT e.user_response FROM review_events e
-             WHERE e.prompt_id = p.id
-             ORDER BY e.reviewed_at DESC, e.rowid DESC LIMIT 1),
-            ''
-          )
+          COALESCE(p.note_id, '')
          FROM review_prompts p
          LEFT JOIN review_schedule s ON p.id = s.prompt_id
-         ORDER BY p.created_at ASC",
+         LEFT JOIN annotations a ON a.id = p.annotation_id
+         LEFT JOIN notes n ON n.id = p.note_id
+         LEFT JOIN documents d ON d.id = COALESCE(a.document_id, n.document_id)
+         ORDER BY p.created_at ASC, p.id ASC, s.cloze_index ASC",
             )
             .map_err(|e| e.to_string())?;
 
@@ -87,9 +109,13 @@ pub fn export_review_csv(
                 let last_outcome: String = row.get(12)?;
                 let created_at: String = row.get(13)?;
                 let provenance: String = row.get(14)?;
-                let annotation_id: String = row.get(15)?;
-                let note_id: String = row.get(16)?;
-                let latest_user_response: String = row.get(17)?;
+                let cloze_index: i64 = row.get(15)?;
+                let document_title: String = row.get(16)?;
+                let page_label: String = row.get(17)?;
+                let note_title: String = row.get(18)?;
+                let last_response: String = row.get(19)?;
+                let annotation_id: String = row.get(20)?;
+                let note_id: String = row.get(21)?;
 
                 Ok(vec![
                     id,
@@ -106,10 +132,12 @@ pub fn export_review_csv(
                     last_reviewed_at,
                     last_outcome,
                     created_at,
-                    provenance,
                     annotation_id,
                     note_id,
-                    latest_user_response,
+                    provenance,
+                    cloze_index.to_string(),
+                    source_reference(&document_title, &page_label, &note_title),
+                    last_response,
                 ])
             })
             .map_err(|e| e.to_string())?;
@@ -136,10 +164,12 @@ pub fn export_review_csv(
         "last_reviewed_at",
         "last_outcome",
         "created_at",
-        "provenance",
         "annotation_id",
         "note_id",
-        "latest_user_response",
+        "provenance",
+        "cloze_index",
+        "source_reference",
+        "last_response",
     ];
 
     let mut csv_output = headers
@@ -160,9 +190,11 @@ pub fn export_review_csv(
         csv_output.push('\n');
     }
 
-    let dest_p = Path::new(destination_file);
-    write_file_atomic(dest_p, csv_output.as_bytes())
-        .map_err(|e| format!("Failed to write CSV export: {e}"))?;
+    write_file(
+        destination_file,
+        csv_output.as_bytes(),
+        approved_fingerprint,
+    )?;
 
     let export_kind = if delim_char == '\t' {
         "review_tsv"

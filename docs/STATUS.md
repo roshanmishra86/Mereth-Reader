@@ -2,6 +2,8 @@
 
 **Audit date:** 2026-10-06. The reader and Knowledge audits were source inspections and did not run tests or the packaged application. A separate validation audit ran bounded build, test, formatting, probe, and configuration checks; it did not complete the frontend suite or `cargo check`, and did not test Windows runtime.
 
+**Update 2026-12-28:** export safety, managed-import cleanup and launch errors were fixed in source and the full automated suite was run. See the [evidence](audits/2026-12-28/export-import-launch.md). These changes are not in a published release.
+
 ## Release
 
 The latest recorded release is v0.1.5, published for personal use on 2026-09-22. Its automated quality and Windows installer workflows passed, but the final installer was not manually smoke-tested on Windows. Production readiness is not established. Historical release facts and dated evidence remain in [RELEASE_STATUS.md](../RELEASE_STATUS.md).
@@ -13,14 +15,13 @@ The reader audit found PDF rendering, library/import paths, annotation layers, a
 ## Partial or known gaps
 
 - Annotated-PDF export is unavailable.
-- Active Markdown/JSON/CSV/TSV writers write directly to destination paths. Progress, cancellation, and atomic commit are not implemented in the active path.
-- The export UI continues writing if destination inspection rejects. Native writers do not independently enforce a no-clobber/confirmed-overwrite decision. This is an unresolved potential overwrite/data-loss issue.
-- Native CSV/TSV lacks source references required by PRD FR-14.5 and the user-facing export contract. It also omits the latest typed response expected by the task/UI contract. Full review event history is required in the JSON backup and is present there; it is not claimed as a CSV requirement. The frontend formatter has a richer schema, but the active UI routes to the native writer.
+- Exports cannot be cancelled and report no progress percentage; the UI says so.
+- Export replacement has been tested on Linux only, not on Windows filesystems.
 - Restore has native transactional/filesystem recovery code and source-level round-trip tests. Packaged UI clean-profile restore and recurring drill evidence remain unknown.
-- Reader import follows multiple paths rather than one typed controller; managed copies can remain orphaned if registration fails. Missing/invalid launch paths can be dropped, and the launch-listener lifecycle has a source-level race risk.
+- Import still inspects files and handles duplicates in two places, though registration is shared. App-wide drag-and-drop is not implemented.
 - Windows installed activation, first-paint/corpus stress, migration/purge recovery, accessibility/scaling, performance, and the full offline acceptance journey are not established; see the date-bound evidence in `RELEASE_STATUS.md`.
 
-## Validation (2026-10-06)
+## Validation (2026-10-06, superseded for the frontend suite and Rust compilation by the 2026-12-28 run)
 
 The validation audit reports:
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPORT_DEFINITIONS,
-  EXPORT_JOB_CONTRACT,
   exportProgressFor,
   getExportDefinition,
   nativeWriterUnavailableMessage,
@@ -16,13 +15,7 @@ describe('export job contract', () => {
     expect(nativeWriterUnavailableMessage('annotated_pdf')).toMatch(/not connected/i);
   });
 
-  it('keeps native atomicity and cancellation requirements explicit', () => {
-    expect(EXPORT_JOB_CONTRACT.atomicCommit).toBe('native_staging_and_rename_required');
-    expect(EXPORT_JOB_CONTRACT.cancellation).toBe('native_cooperation_required');
-  });
-
   it('maps user-visible progress without inventing a cancellation state', () => {
-    expect(exportProgressFor('inspecting_destination').message).toMatch(/Checking/);
-    expect(exportProgressFor('failed').message).toMatch(/cannot verify/i);
+    expect(exportProgressFor('exporting').message).toMatch(/Checking/);
   });
 });

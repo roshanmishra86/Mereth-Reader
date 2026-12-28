@@ -164,4 +164,5 @@ Mereth Reader fights the **"Collector's Fallacy"** through **Deliberate Active R
 - **Data Portability:**  
   - Export notes as standard **Markdown packages** with local images and YAML frontmatter (compatible with Obsidian, Logseq, and Foam).
   - Create **JSON backups** and use the restore flow. A packaged clean-profile restore has not been validated.
-  - Export review prompts to **CSV / TSV**. The current native export omits required source references and the latest typed response expected by the task/UI contract. Use the JSON backup for full review event history; that history is not a CSV/TSV requirement.
+  - Export review prompts to **CSV / TSV**. Each row includes its source and your most recent typed response. Use the JSON backup for full review history.
+  - Mereth asks before replacing an existing export. Exporting a Markdown package into a folder with other files replaces only files with the same names; notes deleted since an earlier export stay there, but are not listed in the new `manifest.json`.

@@ -36,6 +36,7 @@ export const ALLOWED_TAURI_PERMISSIONS = [
   // Main-window close handler saves pending drafts before destroying the window.
   'core:window:allow-destroy',
   'dialog:allow-open',
+  // Native export destination picker (dialog.save) used by nativeExportDestination.ts.
   'dialog:allow-save',
   'updater:allow-check',
   'updater:allow-download',
