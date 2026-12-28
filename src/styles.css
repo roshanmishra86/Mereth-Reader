@@ -2243,5 +2243,8 @@
 
 .evidence-card-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin: 6px 0; }
 
+/* Shown while a file is dragged over the window; it must not catch the drop. */
+.drop-overlay { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--color-accent); background: var(--color-surface); opacity: 0.94; pointer-events: none; }
+
 /* Confirmations can open over a sheet (z-index 100). */
 .modal-backdrop.confirm-backdrop { z-index: 110; }
