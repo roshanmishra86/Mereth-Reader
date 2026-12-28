@@ -9,7 +9,7 @@
 
 use crate::db::annotations::validate_asset_relative_path;
 use crate::db::Database;
-use crate::export::destination::{PackageStaging, MANIFEST_FILE};
+use crate::export::destination::{ExportControl, PackageStaging, MANIFEST_FILE};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -46,6 +46,22 @@ pub fn export_markdown_package(
     destination_dir: &str,
     approved_fingerprint: Option<&str>,
 ) -> Result<MarkdownPackageManifest, String> {
+    export_markdown_package_with(
+        db,
+        app_dir,
+        destination_dir,
+        approved_fingerprint,
+        &ExportControl::none(),
+    )
+}
+
+pub fn export_markdown_package_with(
+    db: &Database,
+    app_dir: &Path,
+    destination_dir: &str,
+    approved_fingerprint: Option<&str>,
+    control: &ExportControl,
+) -> Result<MarkdownPackageManifest, String> {
     let mut package = PackageStaging::begin(destination_dir, approved_fingerprint)?;
 
     let mut note_entries: Vec<ManifestEntry> = Vec::new();
@@ -59,8 +75,12 @@ pub fn export_markdown_package(
         .filter(|note| note.note_type != "scratch")
         .collect();
 
+    let documents = db.get_documents()?;
+    let total = notes.len() + documents.len() + 1;
+
     // 1. Export Notes
-    for note in &notes {
+    for (done, note) in notes.iter().enumerate() {
+        control.step(done, total)?;
         let filename = format!("{}.md", note.id);
         let rel_path = format!("notes/{filename}");
 
@@ -112,8 +132,8 @@ pub fn export_markdown_package(
     }
 
     // 2. Export Sources & Document Annotations
-    let documents = db.get_documents()?;
-    for doc in &documents {
+    for (done, doc) in documents.iter().enumerate() {
+        control.step(notes.len() + done, total)?;
         let filename = format!("source_{}.md", doc.id);
         let rel_path = format!("sources/{filename}");
 
@@ -225,7 +245,9 @@ pub fn export_markdown_package(
 
     let manifest_json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     package.write(MANIFEST_FILE, format!("{manifest_json}\n").as_bytes())?;
+    control.step(total - 1, total)?;
     package.commit()?;
+    (control.progress)(total, total);
     let manifest_path = Path::new(destination_dir).join(MANIFEST_FILE);
 
     // 6. Record export in database

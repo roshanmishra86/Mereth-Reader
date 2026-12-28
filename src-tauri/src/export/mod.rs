@@ -660,4 +660,74 @@ mod tests {
             b"restored original"
         );
     }
+
+    #[test]
+    fn test_cancelled_exports_write_nothing() {
+        use crate::export::destination::{ExportControl, CANCELLED};
+        use std::sync::atomic::AtomicBool;
+
+        let (db, tmp, _doc, _note, _prompt) = test_db_with_data();
+        let control = ExportControl {
+            cancelled: &AtomicBool::new(true),
+            progress: &|_, _| {},
+        };
+        let folder = tmp.path().join("package");
+        let csv = tmp.path().join("cancelled.csv");
+        let json = tmp.path().join("cancelled.json");
+
+        let package = markdown::export_markdown_package_with(
+            &db,
+            tmp.path(),
+            &folder.to_string_lossy(),
+            None,
+            &control,
+        );
+        let table = review_csv::export_review_csv_with(
+            &db,
+            &csv.to_string_lossy(),
+            Some(","),
+            None,
+            &control,
+        );
+        let archive = backup::create_json_backup_with(
+            &db,
+            tmp.path(),
+            Some(&json.to_string_lossy()),
+            None,
+            &control,
+        );
+
+        assert_eq!(package.unwrap_err(), CANCELLED);
+        assert_eq!(table.unwrap_err(), CANCELLED);
+        assert_eq!(archive.unwrap_err(), CANCELLED);
+        assert!(!folder.exists() && !csv.exists() && !json.exists());
+    }
+
+    #[test]
+    fn test_package_export_reports_progress_to_completion() {
+        use crate::export::destination::ExportControl;
+        use std::sync::atomic::AtomicBool;
+
+        let (db, tmp, _doc, _note, _prompt) = test_db_with_data();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let control = ExportControl {
+            cancelled: &AtomicBool::new(false),
+            progress: &|done, total| seen.borrow_mut().push((done, total)),
+        };
+        let folder = tmp.path().join("package");
+        markdown::export_markdown_package_with(
+            &db,
+            tmp.path(),
+            &folder.to_string_lossy(),
+            None,
+            &control,
+        )
+        .unwrap();
+
+        let seen = seen.borrow();
+        let total = seen[0].1;
+        assert_eq!(seen.first(), Some(&(0, total)));
+        assert_eq!(seen.last(), Some(&(total, total)));
+        assert!(seen.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+    }
 }

@@ -1,14 +1,20 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SettingsView } from '../main';
 import { DEFAULT_APPEARANCE_PREFERENCES } from '../utils/appearanceUtils';
 
 const invoke = vi.hoisted(() => vi.fn());
 const save = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', () => ({ invoke, isTauri: () => false }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
+const events = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>());
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    events.set(name, handler);
+    return () => events.delete(name);
+  }),
+}));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save }));
 
@@ -117,5 +123,34 @@ describe('Settings export flow (FR-14.6)', () => {
     await waitFor(() => expect(exportButton.disabled).toBe(false));
     expect(screen.queryByText('Exporting…')).toBeNull();
     expect(writes()[0]).toMatchObject({ destinationFile: '/out/r copy.csv', approvedFingerprint: 'def' });
+  });
+
+  it('reports progress and cancels from the dialog', async () => {
+    let fail: (reason: string) => void = () => {};
+    mockNative({}, () => new Promise((_, reject) => { fail = reject; }));
+    await exportCsv();
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await act(async () => events.get('export-progress')!({ payload: { done: 3, total: 12 } }));
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('3');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }));
+    expect(invoke.mock.calls.some(([command]) => command === 'cmd_cancel_export')).toBe(true);
+    await act(async () => fail('Export cancelled. Nothing was changed.'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Export cancelled. Nothing was changed.');
+  });
+
+  it('can cancel a write confirmed from the conflict dialog', async () => {
+    let fail: (reason: string) => void = () => {};
+    mockNative(
+      { '/out/r.csv': { fingerprint: 'abc', preview: 'old contents' } },
+      () => new Promise((_, reject) => { fail = reject; })
+    );
+    await exportCsv();
+    await screen.findByText('old contents');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }));
+    await act(async () => fail('Export cancelled. Nothing was changed.'));
+    await screen.findByText('Export cancelled. Nothing was changed.');
+    expect(screen.queryByRole('button', { name: 'Cancel export' })).toBeNull();
   });
 });

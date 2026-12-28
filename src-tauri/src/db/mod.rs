@@ -131,6 +131,7 @@ pub struct ReadingSession {
     pub updated_at: String,
 }
 
+#[derive(Clone)]
 pub struct Database {
     pub(crate) conn: Arc<Mutex<Connection>>,
     #[allow(dead_code)]

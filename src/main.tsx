@@ -5214,6 +5214,22 @@ export function SettingsView({
   const [backupJson, setBackupJson] = useState('');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportWriting, setExportWriting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const exportCancelledRef = useRef(false);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ done: number; total: number }>('export-progress', ({ payload }) => setExportProgress(payload))
+      .then((stop) => { if (disposed) stop(); else unlisten = stop; })
+      .catch(() => undefined);
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
+
+  const cancelExport = () => {
+    exportCancelledRef.current = true;
+    void invoke('cmd_cancel_export').catch(() => undefined);
+  };
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticCounts, setDiagnosticCounts] = useState({
     documentCount: 0, annotationCount: 0, noteCount: 0, reviewPromptCount: 0, reviewEventCount: 0,
@@ -5251,6 +5267,8 @@ export function SettingsView({
   // `approvedFingerprint` names the exact content the user agreed to replace.
   // The native writer refuses if the destination holds anything else.
   const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null) => {
+    exportCancelledRef.current = false;
+    setExportProgress(null);
     if (format === 'markdown') {
       await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint });
     } else if (format === 'json_backup') {
@@ -5263,6 +5281,7 @@ export function SettingsView({
       if (!openBook) throw new Error('Open a book first.');
       const { embedded, skipped } = await exportAnnotatedCopy({
         source: openBook, destination, approvedFingerprint, palette,
+        isCancelled: () => exportCancelledRef.current,
       });
       setExportStatus(`Export completed: ${destination}. ${embedded} annotations embedded${skipped ? `, ${skipped} listed only in the manifest` : ''}.`);
       return;
@@ -5291,7 +5310,8 @@ export function SettingsView({
     try {
       await resolve(conflict);
     } catch (error) {
-      setExportStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+      const message = error instanceof Error ? error.message : String(error);
+      setExportStatus(message.startsWith('Export cancelled') ? message : `Export failed: ${message}`);
     } finally {
       setExportWriting(false);
     }
@@ -5427,8 +5447,10 @@ export function SettingsView({
             </label>
             <button className="wide-action" disabled={!backupJson.trim()} onClick={() => setRestoreOpen(true)}>Preview restore</button>
             {exportWriting && <p role="status">Exporting…</p>}
+            {exportWriting && exportProgress && <progress value={exportProgress.done} max={exportProgress.total} aria-label="Export progress" />}
+            {exportWriting && <button className="button" type="button" onClick={cancelExport}>Cancel export</button>}
             {exportStatus && <p role="status">{exportStatus}</p>}
-            <ExportModal annotatedTitle={openBook?.title} isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={runExport} onChooseDestination={chooseNativeExportDestination} />
+            <ExportModal progress={exportProgress} onCancelExport={cancelExport} annotatedTitle={openBook?.title} isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={runExport} onChooseDestination={chooseNativeExportDestination} />
             <DiagnosticExportModal
               isOpen={diagnosticsOpen}
               onClose={() => setDiagnosticsOpen(false)}

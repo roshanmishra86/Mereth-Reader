@@ -16,7 +16,42 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::{TempDir, TempPath};
+
+pub const CANCELLED: &str = "Export cancelled. Nothing was changed.";
+
+/// Lets a long export report progress and stop before it commits anything.
+pub struct ExportControl<'a> {
+    pub cancelled: &'a AtomicBool,
+    pub progress: &'a dyn Fn(usize, usize),
+}
+
+impl ExportControl<'static> {
+    /// For callers that neither cancel nor watch.
+    pub fn none() -> Self {
+        static NEVER: AtomicBool = AtomicBool::new(false);
+        ExportControl {
+            cancelled: &NEVER,
+            progress: &|_, _| {},
+        }
+    }
+}
+
+impl ExportControl<'_> {
+    pub fn check(&self) -> Result<(), String> {
+        if self.cancelled.load(Ordering::SeqCst) {
+            return Err(CANCELLED.into());
+        }
+        Ok(())
+    }
+
+    pub fn step(&self, done: usize, total: usize) -> Result<(), String> {
+        self.check()?;
+        (self.progress)(done, total);
+        Ok(())
+    }
+}
 
 const STAGING_PREFIX: &str = ".mereth-export-";
 const PREVIEW_BYTES: usize = 400;

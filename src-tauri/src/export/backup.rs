@@ -12,7 +12,7 @@ use crate::db::prompts::ReviewPrompt;
 use crate::db::review::{ReviewEvent, ReviewSchedule};
 use crate::db::versions::DocumentVersion;
 use crate::db::{Database, Document};
-use crate::export::destination::write_file;
+use crate::export::destination::{write_file, ExportControl};
 use crate::export::markdown::record_export;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -57,6 +57,22 @@ pub fn create_json_backup(
     app_dir: &Path,
     destination_file: Option<&str>,
     approved_fingerprint: Option<&str>,
+) -> Result<JsonBackupArchive, String> {
+    create_json_backup_with(
+        db,
+        app_dir,
+        destination_file,
+        approved_fingerprint,
+        &ExportControl::none(),
+    )
+}
+
+pub fn create_json_backup_with(
+    db: &Database,
+    app_dir: &Path,
+    destination_file: Option<&str>,
+    approved_fingerprint: Option<&str>,
+    control: &ExportControl,
 ) -> Result<JsonBackupArchive, String> {
     let (
         documents,
@@ -422,7 +438,9 @@ pub fn create_json_backup(
     };
 
     let mut asset_files = HashMap::new();
-    for asset in &assets {
+    let total = assets.len() + 1;
+    for (done, asset) in assets.iter().enumerate() {
+        control.step(done, total)?;
         validate_asset_relative_path(&asset.relative_path)?;
         let bytes = fs::read(app_dir.join(&asset.relative_path))
             .map_err(|e| format!("Failed to read backup asset {}: {e}", asset.id))?;
@@ -478,6 +496,7 @@ pub fn create_json_backup(
     if let Some(dest_file) = destination_file {
         if !dest_file.trim().is_empty() {
             let backup_json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
+            control.step(total - 1, total)?;
             write_file(
                 dest_file,
                 format!("{backup_json}\n").as_bytes(),
