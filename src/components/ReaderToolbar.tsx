@@ -4,7 +4,7 @@ import { SearchOptions, DetailedSearchMatch } from "../utils/searchUtils";
 import { IndexingStatus } from "../utils/durableIndexing";
 import { formatControlTooltip } from "../utils/shortcutUtils";
 import { NavigationHistoryState } from "../utils/pdfUtils";
-import { formatExtendedPageLabel, PageLabelMapping } from "../utils/navigationUtils";
+import { findPageByLabel, formatExtendedPageLabel, PageLabelMapping } from "../utils/navigationUtils";
 import { Icon } from "./icons";
 
 interface ReaderToolbarProps {
@@ -57,12 +57,15 @@ interface ReaderToolbarProps {
 
 export function ReaderToolbar(props: ReaderToolbarProps) {
   const [showSearchSnippetBox, setShowSearchSnippetBox] = useState(false);
-  const [pageInputDraft, setPageInputDraft] = useState(String(props.currentPage));
+  const labelOf = (page: number) =>
+    formatExtendedPageLabel(page, props.totalPages, props.customPageLabels).displayLabel;
+  const currentLabel = labelOf(props.currentPage);
+  const [pageInputDraft, setPageInputDraft] = useState(currentLabel);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setPageInputDraft(String(props.currentPage));
-  }, [props.currentPage]);
+    setPageInputDraft(currentLabel);
+  }, [props.currentPage, currentLabel]);
 
   useEffect(() => {
     if (!props.searchFocusTrigger) return;
@@ -71,12 +74,15 @@ export function ReaderToolbar(props: ReaderToolbarProps) {
   }, [props.searchFocusTrigger]);
 
   const commitPageDraft = (raw: string) => {
-    const parsed = Number.parseInt(raw.trim(), 10);
-    if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= props.totalPages) {
-      if (parsed !== props.currentPage) props.onPageChange(parsed);
-      setPageInputDraft(String(parsed));
+    // An untouched field must not jump: a label can repeat within one book.
+    const page = raw.trim() === currentLabel
+      ? props.currentPage
+      : findPageByLabel(raw, props.totalPages, props.customPageLabels);
+    if (page !== null) {
+      if (page !== props.currentPage) props.onPageChange(page);
+      setPageInputDraft(labelOf(page));
     } else {
-      setPageInputDraft(String(props.currentPage));
+      setPageInputDraft(currentLabel);
     }
   };
 
@@ -100,12 +106,6 @@ const canGoBack = props.historyState.currentIndex > 0;
     'Facing Pages View (Two-Up)',
     'view.facing',
     !facingSupported ? 'Facing pages view requires at least 2 pages in document' : undefined
-  );
-
-  const { displayLabel, fullBadge } = formatExtendedPageLabel(
-    props.currentPage,
-    props.totalPages,
-    props.customPageLabels
   );
 
   // Handle keyboard shortcuts directly inside search input
@@ -178,12 +178,9 @@ const canGoBack = props.historyState.currentIndex > 0;
       <span className="page-control" title="Current page and page label">
         <input
           type="text"
-          inputMode="numeric"
+          inputMode={props.customPageLabels ? 'text' : 'numeric'}
           value={pageInputDraft}
-          onChange={(e) => {
-            const digitsOnly = e.target.value.replace(/[^\d]/g, '');
-            setPageInputDraft(digitsOnly);
-          }}
+          onChange={(e) => setPageInputDraft(e.target.value)}
           onBlur={() => commitPageDraft(pageInputDraft)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -191,13 +188,13 @@ const canGoBack = props.historyState.currentIndex > 0;
               commitPageDraft(pageInputDraft);
               e.currentTarget.blur();
             } else if (e.key === 'Escape') {
-              setPageInputDraft(String(props.currentPage));
+              setPageInputDraft(currentLabel);
               e.currentTarget.blur();
             }
           }}
           aria-label="Target page number"
           style={{
-            width: '2.6rem',
+            width: `${Math.max(2.6, pageInputDraft.length * 0.6 + 1)}rem`,
             textAlign: 'center',
             background: 'var(--color-bg)',
             border: '1px solid var(--color-divider)',
@@ -207,7 +204,7 @@ const canGoBack = props.historyState.currentIndex > 0;
             fontSize: '12px',
           }}
         />
-        <small>/ {props.totalPages}{displayLabel !== String(props.currentPage) ? ` · (${fullBadge})` : ''}</small>
+        <small>/ {props.totalPages}{currentLabel !== String(props.currentPage) ? ` · p. ${props.currentPage}` : ''}</small>
       </span>
 
       <div className="toolbar-rule" />

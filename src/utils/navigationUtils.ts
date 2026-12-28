@@ -144,6 +144,28 @@ export interface PageLabelMapping {
 }
 
 /**
+ * The physical page for something typed into the page field: a printed label
+ * first (FR-8.1), otherwise a physical page number.
+ */
+export function findPageByLabel(
+  input: string,
+  totalPages: number,
+  customLabels?: Record<number, PageLabelMapping>
+): number | null {
+  const wanted = input.trim();
+  if (!wanted) return null;
+  if (customLabels) {
+    const labels = Array.from({ length: totalPages }, (_, i) =>
+      formatExtendedPageLabel(i + 1, totalPages, customLabels).displayLabel);
+    let index = labels.indexOf(wanted);
+    if (index < 0) index = labels.findIndex((label) => label.toLowerCase() === wanted.toLowerCase());
+    if (index >= 0) return index + 1;
+  }
+  const page = /^\d+$/.test(wanted) ? Number(wanted) : 0;
+  return page >= 1 && page <= totalPages ? page : null;
+}
+
+/**
  * Formats user-facing page label vs physical page number (PRD FR-8.1).
  * E.g. "iii (p. 3)" or "249 / 12".
  */
