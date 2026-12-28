@@ -34,7 +34,7 @@ const USER_TABLES: &[&str] = &[
 
 type Rows = Vec<BTreeMap<String, Value>>;
 
-fn rows(conn: &Connection, table: &str) -> Rows {
+pub(super) fn rows(conn: &Connection, table: &str) -> Rows {
     let mut stmt = conn
         .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
         .unwrap();
@@ -75,7 +75,7 @@ fn exec(db: &Database, sql: &str) {
 /// `d1` owns: annotations `a1` (highlight) and `a2` (area capture, with asset
 /// `as1`), source note `n1`, evidence on `n1` and on the unrelated concept note
 /// `n2`, and prompt `p1`, which is linked to both `a1` and `n2`.
-fn seed_graph(conn: &Connection, id: &str, filepath: &Path) {
+pub(super) fn seed_graph(conn: &Connection, id: &str, filepath: &Path) {
     let path = filepath.to_string_lossy().replace('\'', "''");
     conn.execute_batch(&format!(
         "INSERT INTO documents (id,title,filepath,sha256_hash,page_count,created_at,updated_at,provenance,tags,collections)
@@ -194,7 +194,7 @@ fn upgrade_from_pre_ownership_schema_keeps_every_document_and_annotation() {
         }
     }
     assert!(asset.exists());
-    assert!(db_dir.join("mereth_reader.db.bak").exists());
+    assert!(db_dir.join("mereth_reader.db.pre-upgrade-v12.bak").exists());
 
     let docs = db.get_documents().unwrap();
     assert_eq!(docs.len(), 2, "no upgraded document may be hidden");
