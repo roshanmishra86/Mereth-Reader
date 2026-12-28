@@ -3,7 +3,7 @@
 //! Generates compliant CSV / TSV files containing review cards, answers, cues, and scheduling parameters.
 
 use crate::db::Database;
-use crate::export::destination::write_file;
+use crate::export::destination::{write_file, ExportControl};
 use crate::export::markdown::record_export;
 
 /// Escapes a CSV / TSV field per RFC 4180 rules.
@@ -43,6 +43,22 @@ pub fn export_review_csv(
     destination_file: &str,
     delimiter: Option<&str>,
     approved_fingerprint: Option<&str>,
+) -> Result<usize, String> {
+    export_review_csv_with(
+        db,
+        destination_file,
+        delimiter,
+        approved_fingerprint,
+        &ExportControl::none(),
+    )
+}
+
+pub fn export_review_csv_with(
+    db: &Database,
+    destination_file: &str,
+    delimiter: Option<&str>,
+    approved_fingerprint: Option<&str>,
+    control: &ExportControl,
 ) -> Result<usize, String> {
     let delim_char = match delimiter {
         Some("\t") => '\t',
@@ -190,6 +206,7 @@ pub fn export_review_csv(
         csv_output.push('\n');
     }
 
+    control.check()?;
     write_file(
         destination_file,
         csv_output.as_bytes(),

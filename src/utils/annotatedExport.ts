@@ -15,6 +15,7 @@ export async function exportAnnotatedCopy(params: {
   destination: string;
   approvedFingerprint: string | null;
   palette?: PaletteEntry[];
+  isCancelled?: () => boolean;
 }): Promise<{ embedded: number; skipped: number }> {
   const { source, destination, approvedFingerprint, palette } = params;
   const bytes = new Uint8Array(await invoke<ArrayBuffer>('db_read_pdf_for_export', { documentId: source.id }));
@@ -49,6 +50,8 @@ export async function exportAnnotatedCopy(params: {
   new DataView(body.buffer).setUint32(0, header.length, true);
   body.set(header, 4);
   body.set(copy.bytes, 4 + header.length);
+  // The last point at which nothing has been written.
+  if (params.isCancelled?.()) throw new Error('Export cancelled. Nothing was changed.');
   await invoke('db_write_annotated_pdf', body);
   return { embedded: copy.embedded.length, skipped: copy.skipped.length };
 }

@@ -9,6 +9,9 @@ import {
 } from '../utils/exportJob';
 
 export interface ExportModalProps {
+  progress?: { done: number; total: number } | null;
+  /** Stops the running export before it commits anything. */
+  onCancelExport?: () => void;
   /** The open book, which an annotated PDF copy is made from. */
   annotatedTitle?: string;
   isOpen: boolean;
@@ -19,7 +22,7 @@ export interface ExportModalProps {
 
 export type { ExportFormat } from '../utils/exportJob';
 
-export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, annotatedTitle }: ExportModalProps) {
+export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, annotatedTitle, progress, onCancelExport }: ExportModalProps) {
   const [format, setFormat] = useState<ExportFormat>('markdown');
   const [destination, setDestination] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,9 +81,12 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, an
         </div>
       </div>
       {stage !== 'idle' && stage !== 'completed' && <p role="status" aria-live="polite">{exportProgressFor(stage).message}</p>}
-      <p className="form-help">Files are written completely before they replace anything. An export cannot be cancelled once it starts, so keep Mereth open until it finishes.</p>
+      <p className="form-help">Files are written completely before they replace anything. Cancelling stops the export before it changes anything. Keep Mereth open until it finishes.</p>
+      {stage === 'exporting' && progress && <progress value={progress.done} max={progress.total} aria-label="Export progress" />}
       {error && <div className="banner" role="alert">{error}</div>}
-      <div className="modal-actions"><button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? 'Exporting…' : 'Export'}</button></div>
+      <div className="modal-actions">{stage === 'exporting' && onCancelExport
+        ? <button className="button" type="button" onClick={onCancelExport}>Cancel export</button>
+        : <button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button>}<button className="button primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? 'Exporting…' : 'Export'}</button></div>
     </div>
   </div>;
 }

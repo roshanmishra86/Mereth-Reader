@@ -1397,25 +1397,63 @@ fn db_get_review_queue_stats(state: State<'_, AppState>) -> Result<ReviewQueueSt
     db.get_review_queue_stats()
 }
 
+/// Set by `cmd_cancel_export`; only one export runs at a time.
+#[derive(Default)]
+struct ExportCancel(std::sync::atomic::AtomicBool);
+
 #[tauri::command]
+fn cmd_cancel_export(cancel: State<'_, ExportCancel>) {
+    cancel.0.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A handle that shares the connection, so that an export does not hold the
+/// app-wide lock and stall commands (including cancel) while it writes.
+fn export_database(state: &State<'_, AppState>) -> Result<Database, String> {
+    let lock = state.db.lock().unwrap();
+    lock.as_ref()
+        .cloned()
+        .ok_or_else(|| "Database not initialized".to_string())
+}
+
+fn with_export_control<T>(
+    app_handle: &tauri::AppHandle,
+    cancel: &ExportCancel,
+    export: impl FnOnce(&export::destination::ExportControl) -> Result<T, String>,
+) -> Result<T, String> {
+    cancel.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    export(&export::destination::ExportControl {
+        cancelled: &cancel.0,
+        progress: &|done, total| {
+            let _ = app_handle.emit(
+                "export-progress",
+                serde_json::json!({ "done": done, "total": total }),
+            );
+        },
+    })
+}
+
+#[tauri::command(async)]
 fn db_export_markdown_package(
     app_handle: tauri::AppHandle,
     destination_dir: String,
     approved_fingerprint: Option<String>,
     state: State<'_, AppState>,
+    cancel: State<'_, ExportCancel>,
 ) -> Result<export::markdown::MarkdownPackageManifest, String> {
     let app_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    export::markdown::export_markdown_package(
-        db,
-        &app_dir,
-        &destination_dir,
-        approved_fingerprint.as_deref(),
-    )
+    let db = export_database(&state)?;
+    with_export_control(&app_handle, &cancel, |control| {
+        export::markdown::export_markdown_package_with(
+            &db,
+            &app_dir,
+            &destination_dir,
+            approved_fingerprint.as_deref(),
+            control,
+        )
+    })
 }
 
 #[tauri::command]
@@ -1447,42 +1485,49 @@ fn db_write_annotated_pdf(
     export::annotated_pdf::write_annotated_copy(db, &app_dir, body)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn db_create_json_backup(
     app_handle: tauri::AppHandle,
     destination_file: Option<String>,
     approved_fingerprint: Option<String>,
     state: State<'_, AppState>,
+    cancel: State<'_, ExportCancel>,
 ) -> Result<export::backup::JsonBackupArchive, String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
     let app_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    export::backup::create_json_backup(
-        db,
-        &app_dir,
-        destination_file.as_deref(),
-        approved_fingerprint.as_deref(),
-    )
+    let db = export_database(&state)?;
+    with_export_control(&app_handle, &cancel, |control| {
+        export::backup::create_json_backup_with(
+            &db,
+            &app_dir,
+            destination_file.as_deref(),
+            approved_fingerprint.as_deref(),
+            control,
+        )
+    })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn db_export_review_csv(
+    app_handle: tauri::AppHandle,
     destination_file: String,
     delimiter: Option<String>,
     approved_fingerprint: Option<String>,
     state: State<'_, AppState>,
+    cancel: State<'_, ExportCancel>,
 ) -> Result<usize, String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    export::review_csv::export_review_csv(
-        db,
-        &destination_file,
-        delimiter.as_deref(),
-        approved_fingerprint.as_deref(),
-    )
+    let db = export_database(&state)?;
+    with_export_control(&app_handle, &cancel, |control| {
+        export::review_csv::export_review_csv_with(
+            &db,
+            &destination_file,
+            delimiter.as_deref(),
+            approved_fingerprint.as_deref(),
+            control,
+        )
+    })
 }
 
 #[tauri::command]
@@ -1514,6 +1559,7 @@ pub fn run() {
             pdf_cache: Mutex::new(std::collections::HashMap::new()),
             pdf_cache_generation: Mutex::new(0),
         })
+        .manage(ExportCancel::default())
         .invoke_handler(tauri::generate_handler![
             db_init,
             db_check_destination,
@@ -1610,6 +1656,7 @@ pub fn run() {
             db_read_pdf_for_export,
             db_write_annotated_pdf,
             db_create_json_backup,
+            cmd_cancel_export,
             db_export_review_csv,
             db_restore_from_backup,
             cmd_get_initial_launch_route,
