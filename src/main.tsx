@@ -191,7 +191,8 @@ import { createNote, createQuickNote, listNotes, listNoteSourceAnchors, trashNot
 import { createDefaultNoteRecord, quickNoteTitle, isAutoDerivedTitle, type NoteRecord, type NoteSourceAnchorRecord, type QuickNoteSourceSnapshot } from "./utils/notesTypes";
 import { AutosaveCoordinator, flushAllPendingSaves, getRecoverableDraft, registerPendingSaveHandler } from "./utils/noteRevisions";
 import { QuickNoteComposer } from "./components/QuickNoteComposer";
-import { SessionSynthesisModal } from "./components/SessionSynthesisModal";
+import { SessionRecall } from "./components/SessionRecall";
+import { useSessionRecall } from "./hooks/useSessionRecall";
 import { ReturnToSourceBar } from "./components/ReturnToSourceBar";
 import { useSourceJump } from "./hooks/useSourceJump";
 import type { SourceFocus } from "./utils/annotationFocus";
@@ -309,7 +310,6 @@ export function App() {
   const [isPasswordRejected, setIsPasswordRejected] = useState(false);
   const [scannedPdfBannerVisible, setScannedPdfBannerVisible] = useState(false);
   const [versionMismatchBannerVisible, setVersionMismatchBannerVisible] = useState(false);
-  const [sessionSynthesisOpen, setSessionSynthesisOpen] = useState(false);
   const [externalLinkUrl, setExternalLinkUrl] = useState<string | null>(null);
   const [linkedAnnotationIds, setLinkedAnnotationIds] = useState<Set<string>>(() => new Set());
 
@@ -377,20 +377,14 @@ export function App() {
     }
   };
 
-  const handleReturnToLibrary = () => {
-    if (activeDocument && annotationsList.length > 0) {
-      setSessionSynthesisOpen(true);
-    }
-    setDestination("library");
-  };
+  const handleReturnToLibrary = () => setDestination("library");
 
-  const handleSaveSynthesisNote = async (title: string, bodyMarkdown: string) => {
-    if (!activeDocument) return;
+  const handleSaveSynthesisNote = async (documentId: string, title: string, bodyMarkdown: string) => {
     const note = createDefaultNoteRecord({
       note_type: 'scratch',
       title,
       body_markdown: bodyMarkdown,
-      document_id: activeDocument.id,
+      document_id: documentId,
     });
     await createNote(note);
     setNotesList((prev) => [{ id: note.id, title: note.title, type: note.note_type }, ...prev]);
@@ -443,6 +437,13 @@ export function App() {
   );
 
   const [targetPage, setTargetPage] = useState<number | undefined>(undefined);
+
+  const readingDocument = destination === "reader" ? activeDocument : null;
+  const sessionRecall = useSessionRecall({
+    reading: readingDocument,
+    annotations: annotationsList,
+    trashed: trashedAnnotations,
+  });
 
   const handleLaunchRoutePayload = (payload: LaunchRoutePayload) => {
     if (!dbReadyRef.current) {
@@ -1457,6 +1458,7 @@ export function App() {
 
   const handleAnnotationCreated = async (record: AnnotationRecord) => {
     await createAnnotation(record);
+    sessionRecall.recordCreated(record);
     await refreshAnnotations(record.document_id);
     undoManagerRef.current?.pushCreate(record.id);
     bumpUndoUI();
@@ -1471,6 +1473,7 @@ export function App() {
     // the annotation and asset rows — no half-created captures, no
     // caller-supplied-path cleanup (PRD §15.3).
     await createAreaCapture(annotation, asset, bytes);
+    sessionRecall.recordCreated(annotation);
     await refreshAnnotations(annotation.document_id);
     undoManagerRef.current?.pushCreate(annotation.id);
     bumpUndoUI();
@@ -1722,6 +1725,12 @@ export function App() {
 
       <section className="workspace">
         {operationError && <div className="banner warning app-operation-error" role="alert">{operationError}<button className="icon-button" onClick={() => setOperationError(null)} aria-label="Dismiss error"><Icon name="x" /></button></div>}
+        <SessionRecall
+          offer={sessionRecall.offer && documents.some((d) => d.id === sessionRecall.offer?.documentId) ? sessionRecall.offer : null}
+          readingDocumentId={readingDocument?.id ?? null}
+          onDismiss={sessionRecall.dismissOffer}
+          onSaveNote={handleSaveSynthesisNote}
+        />
         {destination !== "review" && activeReviewSessionState && (activeReviewSessionState.step === "prompt" || activeReviewSessionState.step === "revealed") && (
           <div className="banner info active-review-banner" role="status">
             <span>Review session in progress (Card {activeReviewSessionState.currentIndex + 1} of {activeReviewSessionState.queue.length})</span>
@@ -1958,12 +1967,6 @@ export function App() {
         initialPrompt={promptEditorModal.initialPrompt}
         sourceContext={promptEditorModal.sourceContext}
         onSaved={handlePromptSaved}
-      />
-      <SessionSynthesisModal
-        isOpen={sessionSynthesisOpen}
-        annotations={annotationsList}
-        onClose={() => setSessionSynthesisOpen(false)}
-        onSaveNote={handleSaveSynthesisNote}
       />
       <ExternalLinkModal
         isOpen={Boolean(externalLinkUrl)}

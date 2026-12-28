@@ -247,3 +247,6 @@
 
 .startup-error { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; max-width: 620px; min-height: 100vh; margin: 0 auto; padding: 24px; overflow-wrap: anywhere; }
 .startup-error pre { align-self: stretch; margin: 0; padding: 10px; border: 1px solid var(--color-divider); background: var(--color-surface); white-space: pre-wrap; }
+
+/* The recall keeps "Reveal" off until something has been written (PRD 11.4). */
+.prompt-modal .modal-actions .button:disabled { opacity: 0.45; cursor: default; }

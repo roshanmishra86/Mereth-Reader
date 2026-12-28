@@ -1,10 +1,10 @@
 import type { AnnotationRecord } from './annotationTypes';
 
 export const SESSION_SYNTHESIS_QUESTIONS = [
-  'What central claim or problem did this session clarify?',
-  'What finding was surprising or easy to misremember?',
-  'How does this connect to something you already know?',
-  'What question, limitation, or uncertainty remains open?',
+  'What were the most important claims?',
+  'What changed your mind or remains unresolved?',
+  'How would you apply or test one idea?',
+  'Which one or two ideas are worth remembering?',
 ] as const;
 
 export type SessionSynthesisQuestionId = 0 | 1 | 2 | 3;
