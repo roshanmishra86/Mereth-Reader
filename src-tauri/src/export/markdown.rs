@@ -184,7 +184,11 @@ pub fn export_markdown_selection_with(
             if let Some(document_id) = &block.document_id {
                 content.push_str(&format!(
                     "\n[Open in Mereth Reader]({})",
-                    document_link(document_id, block.page_index, block.annotation_id.as_deref())
+                    document_link(
+                        document_id,
+                        block.page_index,
+                        block.annotation_id.as_deref()
+                    )
                 ));
                 if documents.iter().any(|doc| &doc.id == document_id) {
                     let anchor = block
@@ -246,7 +250,8 @@ pub fn export_markdown_selection_with(
             ));
             for asset in db.get_annotation_assets(&ann.id)? {
                 let source = app_dir.join(&asset.relative_path);
-                if validate_asset_relative_path(&asset.relative_path).is_err() || !source.is_file() {
+                if validate_asset_relative_path(&asset.relative_path).is_err() || !source.is_file()
+                {
                     continue;
                 }
                 let asset_path = format!("assets/{}.png", asset.id);
