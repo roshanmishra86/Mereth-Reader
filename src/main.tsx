@@ -27,6 +27,7 @@ import {
 import { ImportModal } from "./components/ImportModal";
 import { Icon, IconName } from "./components/icons";
 import { MissingFileBanner } from "./components/MissingFileBanner";
+import { ConfirmPurgeDialog } from "./components/ConfirmPurgeDialog";
 import { DeepLinkRoute, parseDeepLinkTS } from "./utils/launchRouting";
 import {
   measurePdfPageGeometry,
@@ -3548,6 +3549,7 @@ function Reader(props: ReaderProps) {
 export function RightPane(props: ReaderProps) {
   const tabs: Array<[typeof props.rightTab, string]> = [["annotations", "Annotations"], ["note", "Note"]];
   const list = props.annotationsList || [];
+  const [pendingPurgeId, setPendingPurgeId] = useState<string | null>(null);
   const [documentNotes, setDocumentNotes] = useState<NoteRecord[]>([]);
   const [noteAnchors, setNoteAnchors] = useState<Map<string, NoteSourceAnchorRecord>>(new Map());
   const [selectedNote, setSelectedNote] = useState<NoteRecord | null>(null);
@@ -3991,7 +3993,7 @@ export function RightPane(props: ReaderProps) {
                     </button>
                     <button
                       className="button micro danger"
-                      onClick={() => void props.onPurgeAnnotation(item.id)}
+                      onClick={() => setPendingPurgeId(item.id)}
                       title="Purge permanently — this cannot be undone"
                     >
                       Purge
@@ -4001,6 +4003,16 @@ export function RightPane(props: ReaderProps) {
               ))}
             </div>
           )}
+
+          <ConfirmPurgeDialog
+            item={pendingPurgeId ? 'annotation' : null}
+            onCancel={() => setPendingPurgeId(null)}
+            onConfirm={() => {
+              const id = pendingPurgeId;
+              setPendingPurgeId(null);
+              if (id) void props.onPurgeAnnotation(id);
+            }}
+          />
 
           {props.embeddedImportCounts &&
             props.embeddedImportCounts.newCount + props.embeddedImportCounts.duplicateCount > 0 && (

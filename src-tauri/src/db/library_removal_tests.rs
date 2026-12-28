@@ -469,6 +469,68 @@ fn failed_purge_keeps_prompts_without_another_source() {
     }
 }
 
+fn assert_prompts(db: &Database, survivors: &[&str]) {
+    assert_eq!(ids(db, "review_prompts", "id"), survivors);
+    assert_eq!(ids(db, "review_events", "prompt_id"), survivors);
+    assert_eq!(ids(db, "review_schedule", "prompt_id"), survivors);
+}
+
+#[test]
+fn purging_a_note_deletes_only_prompts_left_without_a_source() {
+    let lib = library("open_in_place");
+    exec(&lib.db, PROMPTS);
+
+    lib.db.purge_note("n1").unwrap();
+
+    assert_prompts(
+        &lib.db,
+        &["annotation", "both_doomed", "other_note", "unrelated"],
+    );
+}
+
+#[test]
+fn purging_an_annotation_deletes_only_prompts_left_without_a_source() {
+    let lib = library("open_in_place");
+    exec(&lib.db, PROMPTS);
+
+    lib.db.purge_annotation(lib.app.path(), "a1").unwrap();
+
+    assert_prompts(
+        &lib.db,
+        &["both_doomed", "other_note", "source_note", "unrelated"],
+    );
+}
+
+#[test]
+fn failed_note_or_annotation_purge_keeps_rows_and_files() {
+    let lib = library("open_in_place");
+    exec(&lib.db, PROMPTS);
+    // a2 owns the asset file; give it a prompt with no other source.
+    exec(
+        &lib.db,
+        "UPDATE review_prompts SET annotation_id = 'a2' WHERE id = 'annotation';
+         CREATE TRIGGER fail_annotation BEFORE DELETE ON annotations
+           BEGIN SELECT RAISE(ABORT, 'injected failure'); END;
+         CREATE TRIGGER fail_note BEFORE DELETE ON notes
+           BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+    );
+    let asset = lib.app.path().join("annotations").join("as1.png");
+    let before = db_snapshot(&lib.db);
+
+    let annotation = lib.db.purge_annotation(lib.app.path(), "a2").unwrap_err();
+    let note = lib.db.purge_note("n1").unwrap_err();
+
+    assert!(annotation.contains("injected failure"), "{annotation}");
+    assert!(note.contains("injected failure"), "{note}");
+    assert_eq!(db_snapshot(&lib.db), before);
+    assert!(asset.exists());
+
+    exec(&lib.db, "DROP TRIGGER fail_annotation");
+    lib.db.purge_annotation(lib.app.path(), "a2").unwrap();
+    assert!(!asset.exists());
+    assert_eq!(count(&lib.db, "review_prompts WHERE id = 'annotation'"), 0);
+}
+
 #[test]
 fn surviving_evidence_keeps_its_text_and_source_title_through_export_and_backup() {
     let lib = library("open_in_place");

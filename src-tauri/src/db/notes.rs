@@ -458,18 +458,25 @@ impl Database {
         }
     }
 
-    /// Permanently removes a note and cascades to revisions and links.
+    /// Permanently removes a note and cascades to revisions and links. A review
+    /// prompt with no other source goes with it, along with its history and
+    /// schedule.
     pub fn purge_note(&self, id: &str) -> Result<(), String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let rows_affected = conn
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute(
+            "DELETE FROM review_prompts WHERE note_id = ?1 AND annotation_id IS NULL",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+        let rows_affected = tx
             .execute("DELETE FROM notes WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
 
         if rows_affected == 0 {
-            Err(format!("Note '{id}' not found"))
-        } else {
-            Ok(())
+            return Err(format!("Note '{id}' not found"));
         }
+        tx.commit().map_err(|e| e.to_string())
     }
 
     /// Returns all revisions for a note, ordered by revision_number DESC.

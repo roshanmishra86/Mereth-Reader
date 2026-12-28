@@ -476,24 +476,39 @@ impl Database {
         Ok(())
     }
 
-    /// Permanently removes an annotation. Asset rows cascade; asset files are
-    /// deleted first so a purge never leaves an orphaned bitmap on disk
-    /// (FR-9.7). The annotation purge is deliberately out of the trash flow:
-    /// trash keeps rows, purge is the explicit final step (FR-9.8).
+    /// Permanently removes an annotation. Asset rows cascade, and a review
+    /// prompt with no other source goes with it, along with its history and
+    /// schedule. Asset files are deleted only after the database commit, so a
+    /// failed purge keeps them; `reconcile_orphaned_asset_files` removes any
+    /// left behind at the next startup. The annotation purge is deliberately out
+    /// of the trash flow: trash keeps rows, purge is the explicit final step
+    /// (FR-9.8).
     pub fn purge_annotation(&self, app_dir: &Path, id: &str) -> Result<(), String> {
-        let assets = self.get_annotation_assets(id)?;
-        for asset in &assets {
-            let full = asset_full_path(app_dir, &asset.relative_path)?;
-            if full.exists() {
-                fs::remove_file(&full).map_err(|e| format!("Failed to remove asset file: {e}"))?;
-            }
-        }
-        let conn = self.conn.lock().unwrap();
-        let changed = conn
-            .execute("DELETE FROM annotations WHERE id = ?1", params![id])
+        let files = self
+            .get_annotation_assets(id)?
+            .iter()
+            .map(|asset| asset_full_path(app_dir, &asset.relative_path))
+            .collect::<Result<Vec<_>, _>>()?;
+        {
+            let mut conn = self.conn.lock().unwrap();
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            tx.execute(
+                "DELETE FROM review_prompts WHERE annotation_id = ?1 AND note_id IS NULL",
+                params![id],
+            )
             .map_err(|e| e.to_string())?;
-        if changed == 0 {
-            return Err(format!("Annotation not found: {id}"));
+            let changed = tx
+                .execute("DELETE FROM annotations WHERE id = ?1", params![id])
+                .map_err(|e| e.to_string())?;
+            if changed == 0 {
+                return Err(format!("Annotation not found: {id}"));
+            }
+            tx.commit().map_err(|e| e.to_string())?;
+        }
+        // The purge has committed; a file that cannot be removed now is an
+        // orphan for startup reconciliation, not a failed purge.
+        for file in files {
+            let _ = fs::remove_file(file);
         }
         Ok(())
     }
