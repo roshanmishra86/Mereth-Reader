@@ -40,16 +40,16 @@ export function MalformedDocumentView({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-          <span style={{ fontSize: '32px' }}>🚫</span>
+          <span style={{ fontSize: '2rem' }}>🚫</span>
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', color: '#ae1800' }}>
+            <h3 style={{ margin: 0, fontSize: '1.125rem', color: '#ae1800' }}>
               {resilientState.title}
             </h3>
             <span className="dimmed micro">Document ID: {document.id}</span>
           </div>
         </div>
 
-        <p style={{ fontSize: '13px', color: '#444141', lineHeight: 1.5, margin: '0 0 12px' }}>
+        <p style={{ fontSize: '0.8125rem', color: '#444141', lineHeight: 1.5, margin: '0 0 12px' }}>
           The PDF document <strong>"{document.title}"</strong> could not be opened or rendered. {resilientState.preservedData}
         </p>
 
@@ -58,7 +58,7 @@ export function MalformedDocumentView({
             padding: '10px 12px',
             background: 'rgba(32, 30, 29, 0.06)',
             borderRadius: '3px',
-            fontSize: '11px',
+            fontSize: '0.6875rem',
             fontFamily: 'monospace',
             marginBottom: '16px',
             wordBreak: 'break-all',

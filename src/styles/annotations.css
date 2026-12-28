@@ -71,12 +71,12 @@
 .reader-layout { position: relative; }
 .right-pane.detail-open { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(840px, calc(100% - 180px)); }
 .right-resizer:has(+ .right-pane.detail-open) { width: 289px; pointer-events: none; }
-.right-pane.detail-open .annotation-list { width: 320px; height: calc(100% - 33px); overflow-y: auto; border-right: 2px solid var(--color-divider); }
+.right-pane.detail-open .annotation-list { width: 320px; height: calc(100% - 2.0625rem); overflow-y: auto; border-right: 2px solid var(--color-divider); }
 .right-pane.detail-open .annotation-editor { position: absolute; top: 72px; right: 0; bottom: 0; width: calc(100% - 320px); overflow-y: auto; padding: 20px 24px; background: var(--color-bg); }
-.annotation-detail-nav { position: absolute; z-index: 2; top: 33px; right: 0; width: calc(100% - 320px); height: 39px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-surface); }
+.annotation-detail-nav { position: absolute; z-index: 2; top: 2.0625rem; right: 0; width: calc(100% - 320px); height: 2.4375rem; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-surface); }
 .annotation-detail-nav button { min-height: 30px; border: 0; background: transparent; cursor: pointer; }
-.annotation-detail-nav button:last-child { margin-left: auto; font-size: 20px; }
-.document-note-workspace { height: calc(100% - 33px); }
+.annotation-detail-nav button:last-child { margin-left: auto; font-size: 1.25rem; }
+.document-note-workspace { height: calc(100% - 2.0625rem); }
 .document-note-list { width: 320px; height: 100%; overflow-y: auto; border-right: 2px solid var(--color-divider); }
 .document-note-row { display: grid; gap: 4px; width: 100%; padding: 12px; border: 0; border-bottom: 1px solid var(--color-divider-soft); background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .document-note-row:hover, .document-note-row.active { background: var(--color-surface); }
@@ -95,19 +95,19 @@
 .annotation-item q { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 
 .quick-note-composer { position: absolute; z-index: 35; top: 72px; left: 50%; width: min(420px, calc(100% - 32px)); transform: translateX(-50%); border: 1px solid var(--color-divider); background: var(--color-surface); box-shadow: 0 6px 18px rgba(45,43,43,.20); }
-.quick-note-composer header { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--color-divider-soft); font-size: 11px; }
-.quick-note-composer q { display: block; max-height: 64px; overflow: hidden; padding: 8px 12px 0; color: var(--color-text-muted); font-size: 11px; }
+.quick-note-composer header { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--color-divider-soft); font-size: 0.6875rem; }
+.quick-note-composer q { display: block; max-height: 64px; overflow: hidden; padding: 8px 12px 0; color: var(--color-text-muted); font-size: 0.6875rem; }
 .quick-note-composer textarea { display: block; width: 100%; min-height: 96px; padding: 12px; resize: vertical; border: 0; background: transparent; color: var(--color-text); font: inherit; }
 .quick-note-composer textarea:focus-visible { outline: none !important; box-shadow: inset 0 0 0 1px var(--color-text); }
-.quick-note-composer footer { display: block; min-height: 28px; padding: 6px 12px; border-top: 1px solid var(--color-divider-soft); background: transparent; color: var(--color-text-muted); font-size: 10px; }
+.quick-note-composer footer { display: block; min-height: 28px; padding: 6px 12px; border-top: 1px solid var(--color-divider-soft); background: transparent; color: var(--color-text-muted); font-size: 0.625rem; }
 .quick-note-composer footer span { display: inline; width: auto; height: auto; background: transparent; }
 .annotation-editor textarea:focus-visible, .annotation-editor input:focus-visible, .note-detail-drawer textarea:focus-visible { outline: 1px solid var(--color-divider); outline-offset: -1px; }
-.quick-note-toast { position: absolute; z-index: 34; right: 18px; bottom: 18px; padding: 9px 12px; border: 1px solid var(--color-divider); background: var(--color-surface); box-shadow: 0 6px 18px rgba(45,43,43,.20); font-size: 11px; }
+.quick-note-toast { position: absolute; z-index: 34; right: 18px; bottom: 18px; padding: 9px 12px; border: 1px solid var(--color-divider); background: var(--color-surface); box-shadow: 0 6px 18px rgba(45,43,43,.20); font-size: 0.6875rem; }
 .pdf-link-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .pdf-link-hit { position: absolute; min-width: 8px; min-height: 8px; padding: 0; border: 0; background: transparent; pointer-events: auto; cursor: pointer; }
 .pdf-link-hit:hover { outline: 1px solid var(--color-accent); background: rgba(236,48,19,.08); }
 .pdf-link-hit:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
-@media (max-width: 1024px) { .right-pane.detail-open { width: calc(100% - 66px); }.right-pane.detail-open .annotation-list { width: 300px; }.right-pane.detail-open .annotation-editor { width: calc(100% - 300px); } }
+@media (max-width: 1024px) { .right-pane.detail-open { width: calc(100% - 4.125rem); }.right-pane.detail-open .annotation-list { width: 300px; }.right-pane.detail-open .annotation-editor { width: calc(100% - 300px); } }
 
 /* The drawer is a document workspace, not the old inline annotation card. */
 .right-pane.detail-open .annotation-editor {
@@ -147,7 +147,7 @@
   width: 100%;
   height: 100%;
   color: var(--color-neutral-500);
-  font-size: 10px;
+  font-size: 0.625rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   background: var(--color-surface);
@@ -162,7 +162,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-neutral-800);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .annotation-area.selected {
@@ -236,7 +236,7 @@
 .selection-popup {
   position: fixed;
   z-index: 20;
-  width: 252px;
+  width: 15.75rem;
   padding: 10px;
   background: var(--color-bg);
   border: 1px solid var(--color-divider);
@@ -251,7 +251,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -261,7 +261,7 @@
   border: 0;
   background: none;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1;
   color: var(--color-text-muted);
   padding: 0 2px;
@@ -297,7 +297,7 @@
 .popup-color-meaning {
   margin: -2px 0 0;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.35;
 }
 
@@ -312,7 +312,7 @@
 
 .popup-field > span {
   color: var(--color-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -325,7 +325,7 @@
   border: 1px solid var(--color-divider);
   background: var(--color-surface);
   resize: vertical;
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
   color: var(--color-text);
 }
@@ -333,7 +333,7 @@
 .popup-error {
   margin: 0;
   color: var(--color-accent-700);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
@@ -345,7 +345,7 @@
 
 .popup-actions .button.compact {
   flex: 1;
-  min-width: 72px;
+  min-width: 4.5rem;
 }
 
 .popup-actions .button.compact:disabled {
@@ -358,7 +358,7 @@
   align-items: center;
   gap: 6px;
   color: var(--color-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   cursor: pointer;
 }
 
@@ -420,7 +420,7 @@
   border: 1px solid var(--color-divider);
   background: var(--color-surface);
   padding: 2px 7px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   border-radius: 2px;
 }
@@ -454,7 +454,7 @@
   border-left: 3px solid var(--annotation-evidence);
   background: var(--color-bg);
   color: var(--color-neutral-800);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
   max-height: 120px;
   overflow: auto;
@@ -467,7 +467,7 @@
 
 .editor-field-label {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -481,7 +481,7 @@
   border: 1px solid var(--color-divider);
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .annotation-editor textarea {
@@ -555,12 +555,12 @@
   border: 1px solid var(--color-divider);
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .palette-key {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 /* ---- Task 3.6: embedded (PDF-born) annotation overlays + import modal (FR-9.9) ---- */
@@ -619,7 +619,7 @@
   border-radius: 50%;
   background: rgba(243, 242, 242, 0.85);
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 800;
   line-height: 1;
 }
@@ -639,7 +639,7 @@
 
 .embedded-summary-row small {
   color: var(--color-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.45;
 }
 
@@ -705,7 +705,7 @@
   border-radius: 2px;
   background: var(--color-bg);
   color: var(--color-neutral-800);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -717,18 +717,18 @@
 }
 
 .embedded-import-main b {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .embedded-import-main small {
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
 .embedded-import-main .embedded-import-provenance {
   color: var(--color-neutral-800);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .embedded-import-status {
@@ -739,7 +739,7 @@
 }
 
 .embedded-import-status em {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-style: normal;
   font-weight: 800;
   text-transform: uppercase;
@@ -768,14 +768,14 @@
   grid-column: 2 / -1;
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.4;
 }
 
 .embedded-import-summary {
   margin-top: 10px;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -802,7 +802,7 @@
   border: 1px solid var(--color-divider);
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .filter-search:focus,
@@ -827,7 +827,7 @@
   border-radius: 0;
   background: var(--color-surface);
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -854,7 +854,7 @@
   gap: 6px;
   align-items: center;
   color: var(--color-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .filter-pages input {
@@ -869,7 +869,7 @@
   border: 1px solid var(--color-divider);
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .filter-clear {
@@ -877,7 +877,7 @@
   border: 0;
   background: none;
   color: var(--color-accent-700);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   cursor: pointer;
   padding: 2px 0;

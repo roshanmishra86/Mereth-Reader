@@ -22,7 +22,7 @@
 }
 
 .sidebar-section h4 {
-  font-size: 11px;
+  font-size: 0.6875rem;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
   margin-bottom: 8px;
@@ -51,7 +51,7 @@
   background: transparent;
   color: inherit;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
   text-align: left;
 }
@@ -82,7 +82,7 @@
   border: 1px solid var(--color-divider-soft);
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   cursor: pointer;
 }
 
@@ -165,7 +165,7 @@
   padding: 0;
 }
 .card-meta-details { flex-wrap: wrap; overflow-wrap: anywhere; }
-.card-header-text .doc-title { font-weight: 600; font-size: 15px; }
+.card-header-text .doc-title { font-weight: 600; font-size: 0.9375rem; }
 .library-header h2 { margin: 0 0 4px; }
 .library-sidebar .divider { width: 100%; border: 0; border-top: 1px solid var(--color-divider-soft); }
 .library-sidebar h4 { margin-top: 0; }
@@ -191,7 +191,7 @@
 }
 
 .doc-title {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   margin: 0;
   cursor: pointer;
@@ -207,7 +207,7 @@
 .fav-star-button {
   background: none;
   border: none;
-  font-size: 18px;
+  font-size: 1.125rem;
   cursor: pointer;
   color: #ccc;
 }
@@ -219,7 +219,7 @@
 .card-meta-details {
   display: flex;
   gap: 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
@@ -232,7 +232,7 @@
 .collection-badge {
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   padding: 2px 6px;
   border: 1px solid var(--color-divider);
 }
@@ -240,7 +240,7 @@
 .tag-badge {
   background: var(--color-bg);
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   padding: 2px 6px;
   border: 1px solid var(--color-divider-soft);
 }

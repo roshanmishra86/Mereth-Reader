@@ -36,7 +36,7 @@ export function EmptyState({
       }}
     >
       <div style={{ marginBottom: '10px' }}><Icon name={details.icon as IconName} size={36} /></div>
-      <h3 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700 }}>
+      <h3 style={{ margin: '0 0 6px', fontSize: '0.9375rem', fontWeight: 700 }}>
         {title}
       </h3>
       <p
@@ -44,7 +44,7 @@ export function EmptyState({
         style={{
           maxWidth: '420px',
           margin: '0 0 16px',
-          fontSize: '12px',
+          fontSize: '0.75rem',
           lineHeight: 1.45,
           color: 'var(--color-text-muted)',
         }}

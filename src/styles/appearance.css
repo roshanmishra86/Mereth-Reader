@@ -2,10 +2,12 @@
 
 :root {
   --app-text-scale: 1;
+  /* Every app font size is in rem, so this one value scales the text (PRD 17.4). */
+  font-size: calc(100% * var(--app-text-scale, 1));
 }
 
 .app {
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: 0.8125rem;
 }
 
 .reader-toolbar > * { flex-shrink: 0; white-space: nowrap; }
@@ -57,7 +59,7 @@
   border: 1px solid currentColor;
   background: #fff6e5;
   color: #5f4100;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.35;
   pointer-events: none;
 }
@@ -153,7 +155,7 @@
 
 .setting-group h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 

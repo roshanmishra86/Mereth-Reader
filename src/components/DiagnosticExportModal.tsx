@@ -83,7 +83,7 @@ export function DiagnosticExportModal({
             type="button"
             className={`button ${viewMode === "summary" ? "primary" : ""}`}
             onClick={() => setViewMode("summary")}
-            style={{ padding: "4px 10px", fontSize: "13px" }}
+            style={{ padding: "4px 10px", fontSize: "0.8125rem" }}
           >
             Formatted Summary
           </button>
@@ -91,7 +91,7 @@ export function DiagnosticExportModal({
             type="button"
             className={`button ${viewMode === "json" ? "primary" : ""}`}
             onClick={() => setViewMode("json")}
-            style={{ padding: "4px 10px", fontSize: "13px" }}
+            style={{ padding: "4px 10px", fontSize: "0.8125rem" }}
           >
             Raw JSON
           </button>
@@ -105,7 +105,7 @@ export function DiagnosticExportModal({
             borderRadius: "0",
             maxHeight: "220px",
             overflowY: "auto",
-            fontSize: "12px",
+            fontSize: "0.75rem",
             fontFamily: "monospace",
             whiteSpace: "pre-wrap",
             wordBreak: "break-word",

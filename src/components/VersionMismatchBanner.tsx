@@ -6,9 +6,9 @@ interface VersionMismatchBannerProps {
 
 export function VersionMismatchBanner({ onReanchor, onDismiss }: VersionMismatchBannerProps) {
   return (
-    <div className="banner warning version-mismatch-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderLeft: '4px solid #ec3013', background: '#fff2ef', margin: '8px 12px', fontSize: '12px', borderRadius: '3px' }}>
+    <div className="banner warning version-mismatch-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderLeft: '4px solid #ec3013', background: '#fff2ef', margin: '8px 12px', fontSize: '0.75rem', borderRadius: '3px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '16px' }}>⚠️</span>
+        <span style={{ fontSize: '1rem' }}>⚠️</span>
         <div>
           <strong>Document Version Mismatch:</strong> The file content on disk has changed since annotations were created. Existing text highlights or notes may need re-anchoring.
         </div>

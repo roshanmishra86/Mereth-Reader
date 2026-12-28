@@ -440,7 +440,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
         <div className="banner warning" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '12px' }}>
           <div>
             <strong>Note is in Trash</strong>
-            <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'var(--color-text-soft)' }}>
+            <p style={{ margin: '2px 0 0', fontSize: '0.6875rem', color: 'var(--color-text-soft)' }}>
               This note is trashed and will be permanently deleted after 30 days.
             </p>
           </div>
@@ -467,7 +467,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
         <div className="banner info" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <div>
             <strong>Scratch Note</strong>
-            <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'var(--color-text-soft)' }}>
+            <p style={{ margin: '2px 0 0', fontSize: '0.6875rem', color: 'var(--color-text-soft)' }}>
               Scratch notes are temporary workpads and are excluded from polished knowledge exports until promoted.
             </p>
           </div>
@@ -488,7 +488,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
           <span className="eyebrow" style={{ margin: 0 }}>
             {note.note_type} note
           </span>
-          <span style={{ fontSize: '11px', color: saveStatus === 'dirty' ? 'var(--color-accent-700)' : 'var(--color-text-muted)' }}>
+          <span style={{ fontSize: '0.6875rem', color: saveStatus === 'dirty' ? 'var(--color-accent-700)' : 'var(--color-text-muted)' }}>
             {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'dirty' ? 'Unsaved edits' : `Autosaved · ${revisions.length} revisions`}
           </span>
         </div>
@@ -570,13 +570,13 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
       {showRevisions && (
         <div className="note-revisions-drawer">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <strong style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <strong style={{ fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Local Revision History (Max 20 Bounded)
             </strong>
-            <button className="icon-button" style={{ fontSize: '12px' }} onClick={() => setShowRevisions(false)} aria-label="Close revision history"><Icon name="x" /></button>
+            <button className="icon-button" style={{ fontSize: '0.75rem' }} onClick={() => setShowRevisions(false)} aria-label="Close revision history"><Icon name="x" /></button>
           </div>
           {revisions.length === 0 ? (
-            <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>No prior revisions recorded.</div>
+            <div style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>No prior revisions recorded.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
               {revisions.map((rev, index) => {
@@ -586,7 +586,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
                   <div key={rev.id} className="note-revision-row">
                     <div>
                       <strong>Rev #{rev.revision_number}</strong>
-                      <span style={{ marginLeft: '8px', color: 'var(--color-text-muted)', fontSize: '10px' }}>
+                      <span style={{ marginLeft: '8px', color: 'var(--color-text-muted)', fontSize: '0.625rem' }}>
                         {new Date(rev.created_at).toLocaleTimeString()}
                       </span>
                       <small style={{ display: 'block', color: 'var(--color-text-soft)', marginTop: '2px' }}>
@@ -596,7 +596,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
                     {onRestoreRevision && (
                       <button
                         className="button compact"
-                        style={{ fontSize: '10px', padding: '2px 6px' }}
+                        style={{ fontSize: '0.625rem', padding: '2px 6px' }}
                         disabled={saveStatus === 'saving' || saveStatus === 'dirty' || autosaveRef.current.hasInFlight(note.id)}
                         title={
                           saveStatus === 'saving' || autosaveRef.current.hasInFlight(note.id)
@@ -633,7 +633,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
           placeholder={note.note_type === 'concept' ? 'e.g. Testing enhances delayed memory retention' : 'Note title...'}
           style={{
             width: '100%',
-            fontSize: '22px',
+            fontSize: '1.375rem',
             fontWeight: 700,
             padding: '6px 0',
             border: 0,
@@ -645,7 +645,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
           }}
         />
         {conceptGuidance && conceptGuidance.suggestion && (
-          <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--color-accent-700)', fontStyle: 'italic' }}>
+          <div style={{ marginTop: '4px', fontSize: '0.6875rem', color: 'var(--color-accent-700)', fontStyle: 'italic' }}>
             {conceptGuidance.suggestion}
           </div>
         )}
@@ -709,7 +709,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
               background: 'var(--color-surface)',
               color: 'var(--color-text)',
               fontFamily: 'inherit',
-              fontSize: '13px',
+              fontSize: '0.8125rem',
               lineHeight: 1.6,
               resize: 'vertical',
             }}
@@ -753,13 +753,13 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
       {/* Evidence sits below the prose as its own cards (FR-10.3). */}
       <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-          <strong style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          <strong style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             Attached Evidence & Source Excerpts ({evidenceBlocks.length})
           </strong>
         </div>
 
         {evidenceBlocks.length === 0 ? (
-          <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '8px 0' }}>
+          <div style={{ fontSize: '0.71875rem', color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '8px 0' }}>
             No evidence blocks attached yet. Use &ldquo;Add to note&rdquo; on annotations or selections in the reader.
           </div>
         ) : (

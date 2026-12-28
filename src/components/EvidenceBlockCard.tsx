@@ -153,7 +153,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
 
       <div className="evidence-card-comment">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-muted)' }}>
+          <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
             User Note / Interpretation:
           </span>
           {!isEditingComment && (
@@ -203,7 +203,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
           </div>
         ) : (
           block.user_comment && (
-            <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text)', whiteSpace: 'pre-wrap' }}>
+            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text)', whiteSpace: 'pre-wrap' }}>
               {block.user_comment}
             </p>
           )
@@ -238,7 +238,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
               Remember
             </button>
           )}
-          <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
+          <span style={{ fontSize: '0.625rem', color: 'var(--color-text-muted)' }}>
             {block.provenance}
           </span>
         </div>
