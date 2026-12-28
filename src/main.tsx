@@ -201,6 +201,8 @@ import { renderMarkdownToHtml } from "./utils/markdownRenderer";
 import { resolveDeepLinkUiAction } from "./utils/deepLinkRouter";
 import { ExportModal, type ExportFormat } from "./components/ExportModal";
 import type { ExportSelection } from "./utils/exportJob";
+import { SettingsTemplates } from "./components/SettingsTemplates";
+import { evidenceComment, loadTemplates, sourceNoteBody } from "./utils/templateStore";
 import { RestoreBackupModal } from "./components/RestoreBackupModal";
 import { DiagnosticExportModal } from "./components/DiagnosticExportModal";
 import { buildDiagnosticReport } from "./utils/diagnosticExport";
@@ -509,6 +511,8 @@ export function App() {
   const handleAddAnnotationToNote = async (annotation: AnnotationRecord) => {
     if (!activeDocument) return;
     setOperationError(null);
+    const templates = await loadTemplates();
+    const noteBody = sourceNoteBody(templates, activeDocument);
     const evidenceBlock = createEvidenceBlockFromAnnotation({
       noteId: '',
       annotation,
@@ -519,7 +523,7 @@ export function App() {
       quote: annotation.quote,
       color: annotation.color,
       tags: annotation.tags,
-      userComment: annotation.comment,
+      userComment: evidenceComment(templates, annotation, activeDocument, paletteLabelFor(annotation.color, palette)),
     });
 
     try {
@@ -529,6 +533,7 @@ export function App() {
       };
       const result = await invoke<CaptureToSourceNoteResult>('db_capture_annotation_to_source_note', {
         block: evidenceBlock,
+        noteBody,
       });
       if (result?.note?.id) {
         setSelectedNoteId(result.note.id);
@@ -551,7 +556,7 @@ export function App() {
             note_type: "source",
             title: `${activeDocument.title} — Reading Notes`,
             document_id: activeDocument.id,
-            body_markdown: `# ${activeDocument.title}\n\n*By ${activeDocument.author || "Unknown"}*\n\n## Excerpts & Notes\n`,
+            body_markdown: noteBody,
           });
           targetNote = await createNote(newNote);
         }
@@ -5310,7 +5315,7 @@ export function SettingsView({
   onBackupRestored?: () => Promise<void>;
   openBook?: DocumentRecord | null;
 }) {
-  const [settingTab, setSettingTab] = useState<'privacy' | 'updates' | 'shortcuts' | 'appearance' | 'annotations' | 'review' | 'export'>('privacy');
+  const [settingTab, setSettingTab] = useState<'privacy' | 'updates' | 'shortcuts' | 'appearance' | 'annotations' | 'review' | 'templates' | 'export'>('privacy');
   const [exportOpen, setExportOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [backupJson, setBackupJson] = useState('');
@@ -5420,7 +5425,7 @@ export function SettingsView({
     }
   };
 
-  const settingsTabs = ['privacy', 'updates', 'shortcuts', 'appearance', 'annotations', 'review', 'export'] as const;
+  const settingsTabs = ['privacy', 'updates', 'shortcuts', 'appearance', 'annotations', 'review', 'templates', 'export'] as const;
   const handleSettingsTabKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     const idx = settingsTabs.indexOf(settingTab);
     if (idx < 0) return;
@@ -5509,6 +5514,17 @@ export function SettingsView({
         <button
           type="button"
           role="tab"
+          id="tab-templates"
+          aria-selected={settingTab === 'templates'}
+          aria-controls="settings-tabpanel"
+          className={`settings-tab-btn${settingTab === 'templates' ? ' selected-setting' : ''}`}
+          onClick={() => setSettingTab('templates')}
+        >
+          Templates
+        </button>
+        <button
+          type="button"
+          role="tab"
           id="tab-export"
           aria-selected={settingTab === 'export'}
           aria-controls="settings-tabpanel"
@@ -5532,6 +5548,8 @@ export function SettingsView({
             preferences={reviewPreferences}
             onChange={onUpdateReviewPreferences}
           />
+        ) : settingTab === 'templates' ? (
+          <SettingsTemplates />
         ) : settingTab === 'export' ? (
           <div>
             <h1>Export and restore</h1>
