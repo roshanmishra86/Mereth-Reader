@@ -1465,7 +1465,10 @@ mod tests {
         let dir = tempdir().unwrap();
         // Task 3.1 relocated the database into app-data/db/ (PRD §15.4).
         let db_path = dir.path().join("db").join("mereth_reader.db");
-        let backup_path = dir.path().join("db").join("mereth_reader.db.pre-upgrade-v0.bak");
+        let backup_path = dir
+            .path()
+            .join("db")
+            .join("mereth_reader.db.pre-upgrade-v0.bak");
 
         // First creation: brand-new database, nothing to back up.
         {
@@ -1493,7 +1496,10 @@ mod tests {
         let dir = tempdir().unwrap();
         // Task 3.1 relocated the database into app-data/db/ (PRD §15.4).
         let db_path = dir.path().join("db").join("mereth_reader.db");
-        let backup_path = dir.path().join("db").join("mereth_reader.db.pre-upgrade-v0.bak");
+        let backup_path = dir
+            .path()
+            .join("db")
+            .join("mereth_reader.db.pre-upgrade-v0.bak");
 
         // Create a valid current-version database first.
         {
@@ -2296,7 +2302,11 @@ mod tests {
         {
             let db = Database::new(dir.path()).unwrap();
             // The pre-migration file was backed up next to the database.
-            assert!(dir.path().join("db").join("mereth_reader.db.pre-upgrade-v3.bak").exists());
+            assert!(dir
+                .path()
+                .join("db")
+                .join("mereth_reader.db.pre-upgrade-v3.bak")
+                .exists());
             // The full metadata is present again.
             let conn = db.conn.lock().unwrap();
             let rows: i64 = conn

@@ -1371,7 +1371,10 @@ mod backup_tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|name| name.contains("backup-"))
             .collect();
-        assert!(partial.is_empty(), "no partial file may remain: {partial:?}");
+        assert!(
+            partial.is_empty(),
+            "no partial file may remain: {partial:?}"
+        );
         drop(writer);
     }
 }
