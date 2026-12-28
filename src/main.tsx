@@ -28,6 +28,7 @@ import {
 import { ImportModal } from "./components/ImportModal";
 import { Icon, IconName } from "./components/icons";
 import { MissingFileBanner } from "./components/MissingFileBanner";
+import { StartupErrorScreen } from "./components/StartupErrorScreen";
 import { ConfirmPurgeDialog } from "./components/ConfirmPurgeDialog";
 import { DeepLinkRoute, parseDeepLinkTS } from "./utils/launchRouting";
 import {
@@ -276,6 +277,12 @@ export function App() {
   const dbReadyRef = useRef(false);
   const [dbReady, setDbReady] = useState(false);
   const pendingLaunchRoutesRef = useRef<LaunchRoutePayload[]>([]);
+  // Set when the database cannot be opened or read. The ref is for the native
+  // listeners registered once, which must not open anything while blocked.
+  const [startupError, setStartupError] = useState<string | null>(null);
+  const startupFailedRef = useRef(false);
+  const [startupAttempt, setStartupAttempt] = useState(0);
+  const [retryingStartup, setRetryingStartup] = useState(false);
   useEffect(() => { documentsRef.current = documents; }, [documents]);
   const removedDocumentsRef = useRef<DocumentRecord[]>([]);
   useEffect(() => { removedDocumentsRef.current = removedDocuments; }, [removedDocuments]);
@@ -715,8 +722,10 @@ export function App() {
               }
             }
           }
-        } catch {
-          // Fallback if settings table unpopulated
+        } catch (err) {
+          // An unpopulated table returns no rows, so under Tauri this is a
+          // real failure and saving over the defaults would lose settings.
+          if (isTauri()) throw err;
         }
 
         const [docs, removed] = await Promise.all([
@@ -741,8 +750,9 @@ export function App() {
         try {
           const initialNotes = await listNotes();
           setNotesList(initialNotes.map((n) => ({ id: n.id, title: n.title, type: n.note_type })));
-        } catch {
-          // Notes table may be empty or unavailable in browser preview
+        } catch (err) {
+          // Notes may be unavailable in browser preview
+          if (isTauri()) throw err;
         }
 
         const dbJobs = await invoke<BackgroundJob[]>("db_get_jobs");
@@ -766,16 +776,23 @@ export function App() {
           }
           setJobs(jobQueueManager.getJobs());
         }
+        startupFailedRef.current = false;
+        setStartupError(null);
         dbReadyRef.current = true;
         setDbReady(true);
         const pendingRoutes = pendingLaunchRoutesRef.current.splice(0);
         for (const route of pendingRoutes) launchRouteHandlerRef.current(route);
-      } catch {
-        // Dev preview environment fallback
+      } catch (err) {
+        // The browser preview has no database and runs on empty state.
+        if (!isTauri()) return;
+        startupFailedRef.current = true;
+        setStartupError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setRetryingStartup(false);
       }
     }
     initDbAndLoadData();
-  }, []);
+  }, [startupAttempt]);
 
   // Tauri single-instance launch routing listener and initial launch route check
   // Registered once: re-subscribing would leave gaps in which a second launch is
@@ -1160,6 +1177,7 @@ export function App() {
   }, []);
 
   async function requestOpenPdf() {
+    if (startupFailedRef.current) return;
     try {
       const selected = await openFileDialog({ multiple: false, directory: false, filters: [{ name: 'PDF Document', extensions: ['pdf'] }] });
       if (typeof selected === 'string') await openPdfFromPath(selected, 'open_in_place', 'picker');
@@ -1173,6 +1191,7 @@ export function App() {
     let unlisten: (() => void) | undefined;
     void listen<{ command: 'open_pdf' | 'import_pdf_copy' | 'close_document' }>('app-menu-command', ({ payload }) => {
       if (payload.command === 'open_pdf') void requestOpenPdf();
+      else if (startupFailedRef.current) return;
       else if (payload.command === 'import_pdf_copy') { setInitialImportPath(null); setPdfEntryMode('import'); setImportOpen(true); }
       else closeActiveDocument();
     }).then((stop) => {
@@ -1634,6 +1653,19 @@ export function App() {
       error: 'Interrupted for application update; safe to rebuild.',
     })));
   }), [jobs]);
+
+  if (startupError !== null) {
+    return (
+      <StartupErrorScreen
+        reason={startupError}
+        retrying={retryingStartup}
+        onRetry={() => {
+          setRetryingStartup(true);
+          setStartupAttempt((attempt) => attempt + 1);
+        }}
+      />
+    );
+  }
 
   return (
     <main className={readingOnly ? "app reading-only" : "app"}>
