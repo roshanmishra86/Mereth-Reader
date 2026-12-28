@@ -4,7 +4,7 @@
 //! every check is written there as JSON, pass or fail.
 
 use super::library_removal_tests::{rows, seed_graph};
-use super::Database;
+use super::{CollectionRecord, Database, ReadingSession};
 use crate::export::{create_json_backup, restore_from_backup};
 use rusqlite::types::Value;
 use serde_json::json;
@@ -157,6 +157,19 @@ fn restore_drill() {
         format!("due before {before:?}, after {after:?}; schedules equal: {schedules}"),
     );
 
+    let mut wrong = Vec::new();
+    for name in ["collections", "reading_sessions"] {
+        let (before, after) = (table(&source, name), table(&restored, name));
+        if before.is_empty() || before != after {
+            wrong.push(format!("{name}: expected {before:?}, got {after:?}"));
+        }
+    }
+    check(
+        "collections_and_reading_positions",
+        wrong.is_empty(),
+        wrong.join("; "),
+    );
+
     // Every other column of every backed-up record. A private copy recorded
     // outside this profile is deliberately restored as open-in-place, so that
     // removing the book can never delete a file Mereth does not own.
@@ -200,10 +213,132 @@ fn restore_drill() {
             "passed": result.is_ok(),
             "detail": result.as_ref().err(),
         })).collect::<Vec<_>>(),
-        "not_in_backup": ["PDF files", "collections table", "reading_sessions"],
+        "not_in_backup": ["PDF files", "export history"],
     });
     if let Some(path) = std::env::var_os("MERETH_DRILL_RESULT") {
         fs::write(path, format!("{report:#}\n")).unwrap();
     }
     assert!(passed, "{report:#}");
+}
+
+fn collection(id: &str, name: &str) -> CollectionRecord {
+    CollectionRecord {
+        id: id.into(),
+        name: name.into(),
+        description: None,
+        created_at: "2026-08-23T00:00:00Z".into(),
+    }
+}
+
+fn position(page: i32, updated_at: &str) -> ReadingSession {
+    ReadingSession {
+        document_id: "d1".into(),
+        current_page: page,
+        zoom_mode: "fit-width".into(),
+        zoom_scale: 100.0,
+        scroll_top_px: 0.0,
+        left_pane_open: true,
+        left_pane_width_px: 260.0,
+        right_pane_open: false,
+        right_pane_width_px: 300.0,
+        view_mode: "single".into(),
+        rotation: 0,
+        updated_at: updated_at.into(),
+    }
+}
+
+/// A backup of one book in collection "Old", last read on page 7.
+fn small_backup() -> String {
+    let app = tempdir().unwrap();
+    let source = Database::new(app.path()).unwrap();
+    source
+        .conn
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO documents (id,title,filepath,sha256_hash,page_count,created_at,updated_at,provenance,collections)
+               VALUES ('d1','Book','/x.pdf','h',9,'2026-08-23T00:00:00Z','2026-08-23T00:00:00Z','source_extracted','[\"Old\"]');",
+        )
+        .unwrap();
+    source.add_collection(collection("c1", "Old")).unwrap();
+    source
+        .save_reading_session(&position(7, "2026-09-01T00:00:00.000Z"))
+        .unwrap();
+    let archive = create_json_backup(&source, app.path(), None, None).unwrap();
+    serde_json::to_string(&archive).unwrap()
+}
+
+fn collection_names(db: &Database) -> Vec<String> {
+    let all = db.get_collections().unwrap();
+    all.into_iter().map(|c| c.name).collect()
+}
+
+fn page(db: &Database) -> Option<i32> {
+    let session = db.get_reading_session("d1").unwrap();
+    session.map(|s| s.current_page)
+}
+
+#[test]
+fn restore_keeps_the_newer_reading_position() {
+    let backup = small_backup();
+    let app = tempdir().unwrap();
+    let db = Database::new(app.path()).unwrap();
+    restore_from_backup(&db, app.path(), &backup).unwrap();
+    assert_eq!(page(&db), Some(7));
+
+    db.save_reading_session(&position(8, "2026-10-01T00:00:00.000Z"))
+        .unwrap();
+    restore_from_backup(&db, app.path(), &backup).unwrap();
+    assert_eq!(page(&db), Some(8), "a newer local position must survive");
+
+    db.save_reading_session(&position(2, "2026-08-01T00:00:00.000Z"))
+        .unwrap();
+    restore_from_backup(&db, app.path(), &backup).unwrap();
+    assert_eq!(page(&db), Some(7), "an older local position is replaced");
+}
+
+#[test]
+fn restore_keeps_a_locally_renamed_collection() {
+    let backup = small_backup();
+    let app = tempdir().unwrap();
+    let db = Database::new(app.path()).unwrap();
+    restore_from_backup(&db, app.path(), &backup).unwrap();
+    assert_eq!(collection_names(&db), ["Old"]);
+
+    db.rename_collection("c1", "New").unwrap();
+    restore_from_backup(&db, app.path(), &backup).unwrap();
+
+    assert_eq!(collection_names(&db), ["New"]);
+    let book = db.get_document_by_id("d1").unwrap().unwrap();
+    assert_eq!(book.collections, ["New"]);
+}
+
+#[test]
+fn restore_joins_a_local_collection_of_the_same_name() {
+    let backup = small_backup();
+    let app = tempdir().unwrap();
+    let db = Database::new(app.path()).unwrap();
+    db.add_collection(collection("local", "old")).unwrap();
+
+    restore_from_backup(&db, app.path(), &backup).unwrap();
+
+    assert_eq!(collection_names(&db), ["old"]);
+    let book = db.get_document_by_id("d1").unwrap().unwrap();
+    assert_eq!(book.collections, ["old"]);
+}
+
+#[test]
+fn restore_accepts_a_backup_without_collections_or_reading_positions() {
+    let mut archive: serde_json::Value = serde_json::from_str(&small_backup()).unwrap();
+    let fields = archive.as_object_mut().unwrap();
+    fields.remove("collections");
+    fields.remove("reading_sessions");
+    let app = tempdir().unwrap();
+    let db = Database::new(app.path()).unwrap();
+    db.add_collection(collection("local", "Mine")).unwrap();
+
+    restore_from_backup(&db, app.path(), &archive.to_string()).unwrap();
+
+    assert_eq!(collection_names(&db), ["Mine"]);
+    assert_eq!(page(&db), None);
 }

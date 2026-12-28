@@ -4,10 +4,11 @@
 //! inside a single atomic SQLite transaction.
 
 use crate::db::annotations::validate_asset_relative_path;
-use crate::db::Database;
+use crate::db::{CollectionRecord, Database};
 use crate::export::backup::{JsonBackupArchive, BACKUP_SCHEMA_VERSION, JSON_BACKUP_SCHEMA};
-use rusqlite::params;
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use uuid::Uuid;
@@ -357,6 +358,52 @@ pub struct RestoreResult {
     pub prompts_count: usize,
 }
 
+/// Adds the backup's missing collections. A local collection always keeps its
+/// name; the result maps each backup name to the local name that replaces it,
+/// because documents reference collections by name.
+fn restore_collections(
+    conn: &Connection,
+    collections: &[CollectionRecord],
+) -> Result<HashMap<String, String>, String> {
+    let local: Vec<(String, String)> = conn
+        .prepare("SELECT id, name FROM collections")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .map_err(|e| format!("Failed to read collections: {e}"))?;
+
+    let mut renames = HashMap::new();
+    for collection in collections {
+        let folded = collection.name.to_lowercase();
+        let existing = local
+            .iter()
+            .find(|(id, _)| *id == collection.id)
+            .or_else(|| local.iter().find(|(_, name)| *name == collection.name))
+            .or_else(|| local.iter().find(|(_, name)| name.to_lowercase() == folded));
+        match existing {
+            Some((_, name)) => {
+                if *name != collection.name {
+                    renames.insert(collection.name.clone(), name.clone());
+                }
+            }
+            None => {
+                conn.execute(
+                    "INSERT INTO collections (id, name, description, created_at) VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        collection.id,
+                        collection.name,
+                        collection.description,
+                        collection.created_at
+                    ],
+                )
+                .map_err(|e| format!("Failed to restore collection {}: {e}", collection.id))?;
+            }
+        }
+    }
+    Ok(renames)
+}
+
 /// Restores records from a JSON backup archive into the active database.
 pub fn restore_from_backup(
     db: &Database,
@@ -450,11 +497,19 @@ pub fn restore_from_backup(
     [&rollback_guard.journal_path.to_string_lossy()],
   ).map_err(|e| format!("Failed to record restore commit marker: {e}"))?;
 
+    let renamed_collections = restore_collections(&tx, &archive.collections)?;
+
     // 1. Restore Documents
     for doc in &archive.documents {
         let tags_json = serde_json::to_string(&doc.tags).unwrap_or_else(|_| "[]".into());
-        let collections_json =
-            serde_json::to_string(&doc.collections).unwrap_or_else(|_| "[]".into());
+        let mut collections: Vec<&String> = Vec::with_capacity(doc.collections.len());
+        for name in &doc.collections {
+            let name = renamed_collections.get(name).unwrap_or(name);
+            if !collections.contains(&name) {
+                collections.push(name);
+            }
+        }
+        let collections_json = serde_json::to_string(&collections).unwrap_or_else(|_| "[]".into());
         // Purging a `managed_library` book deletes its PDF, so only claim one
         // whose copy is recorded inside this profile.
         let ownership_mode = if doc.ownership_mode == "managed_library"
@@ -504,6 +559,43 @@ pub fn restore_from_backup(
       ],
     )
     .map_err(|e| format!("Failed to restore document {}: {e}", doc.id))?;
+    }
+
+    // Reading positions. A position saved after the backup was made wins.
+    for session in &archive.reading_sessions {
+        tx.execute(
+            "INSERT INTO reading_sessions (
+        document_id, current_page, zoom_mode, zoom_scale, scroll_top_px, left_pane_open,
+        left_pane_width_px, right_pane_open, right_pane_width_px, view_mode, rotation, updated_at
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+      ON CONFLICT(document_id) DO UPDATE SET
+        current_page=excluded.current_page, zoom_mode=excluded.zoom_mode, zoom_scale=excluded.zoom_scale,
+        scroll_top_px=excluded.scroll_top_px, left_pane_open=excluded.left_pane_open,
+        left_pane_width_px=excluded.left_pane_width_px, right_pane_open=excluded.right_pane_open,
+        right_pane_width_px=excluded.right_pane_width_px, view_mode=excluded.view_mode,
+        rotation=excluded.rotation, updated_at=excluded.updated_at
+      WHERE julianday(excluded.updated_at) > julianday(reading_sessions.updated_at)",
+            params![
+                session.document_id,
+                session.current_page,
+                session.zoom_mode,
+                session.zoom_scale,
+                session.scroll_top_px,
+                session.left_pane_open,
+                session.left_pane_width_px,
+                session.right_pane_open,
+                session.right_pane_width_px,
+                session.view_mode,
+                session.rotation,
+                session.updated_at,
+            ],
+        )
+        .map_err(|e| {
+            format!(
+                "Failed to restore reading position for {}: {e}",
+                session.document_id
+            )
+        })?;
     }
 
     // 1.5. Restore Document Versions

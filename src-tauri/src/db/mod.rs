@@ -76,7 +76,7 @@ fn default_ownership_mode() -> String {
     "open_in_place".into()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CollectionRecord {
     pub id: String,
     pub name: String,
@@ -263,6 +263,10 @@ impl Database {
 
         // Detect whether the database file already existed BEFORE we open/create it.
         let db_existed = db_path.exists();
+        if db_existed {
+            // Before the writable open, which could itself change the files.
+            migrations::check_schema_is_supported(&db_path).map_err(|e| e.to_string())?;
+        }
         let mut conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
         run_migrations(&mut conn, &db_dir, db_existed).map_err(|e| e.to_string())?;

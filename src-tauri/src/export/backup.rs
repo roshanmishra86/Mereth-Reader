@@ -11,7 +11,7 @@ use crate::db::notes::{Note, NoteRevision};
 use crate::db::prompts::ReviewPrompt;
 use crate::db::review::{ReviewEvent, ReviewSchedule};
 use crate::db::versions::DocumentVersion;
-use crate::db::{Database, Document};
+use crate::db::{CollectionRecord, Database, Document, ReadingSession};
 use crate::export::destination::{write_file, ExportControl};
 use crate::export::markdown::record_export;
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,11 @@ pub struct JsonBackupArchive {
     pub prompts: Vec<ReviewPrompt>,
     pub review_events: Vec<ReviewEvent>,
     pub review_schedules: Vec<ReviewSchedule>,
+    /// Absent from backups made before 0.3.
+    #[serde(default)]
+    pub collections: Vec<CollectionRecord>,
+    #[serde(default)]
+    pub reading_sessions: Vec<ReadingSession>,
     pub settings: HashMap<String, String>,
     pub provenance: HashMap<String, Option<String>>,
 }
@@ -88,6 +93,8 @@ pub fn create_json_backup_with(
         review_events,
         review_schedules,
         settings,
+        collections,
+        reading_sessions,
     ) = {
         let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
@@ -432,8 +439,47 @@ pub fn create_json_backup_with(
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(|e| e.to_string())?;
 
+        let mut collection_stmt = conn
+            .prepare("SELECT id, name, description, created_at FROM collections")
+            .map_err(|e| e.to_string())?;
+        let cols = collection_stmt
+            .query_map([], |r| {
+                Ok(CollectionRecord {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    description: r.get(2)?,
+                    created_at: r.get(3)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string())?;
+
+        let mut session_stmt = conn.prepare("SELECT document_id, current_page, zoom_mode, zoom_scale, scroll_top_px, left_pane_open, left_pane_width_px, right_pane_open, right_pane_width_px, view_mode, rotation, updated_at FROM reading_sessions").map_err(|e| e.to_string())?;
+        let sessions = session_stmt
+            .query_map([], |r| {
+                Ok(ReadingSession {
+                    document_id: r.get(0)?,
+                    current_page: r.get(1)?,
+                    zoom_mode: r.get(2)?,
+                    zoom_scale: r.get(3)?,
+                    scroll_top_px: r.get(4)?,
+                    left_pane_open: r.get(5)?,
+                    left_pane_width_px: r.get(6)?,
+                    right_pane_open: r.get(7)?,
+                    right_pane_width_px: r.get(8)?,
+                    view_mode: r.get(9)?,
+                    rotation: r.get(10)?,
+                    updated_at: r.get(11)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string())?;
+
         (
             docs, vers, anns, asts, evidence, nts, revs, anchors, lnks, pmpts, evts, scheds, stgs,
+            cols, sessions,
         )
     };
 
@@ -488,6 +534,8 @@ pub fn create_json_backup_with(
         prompts,
         review_events,
         review_schedules,
+        collections,
+        reading_sessions,
         settings,
         provenance: HashMap::new(),
     };
