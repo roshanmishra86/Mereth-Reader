@@ -17,7 +17,7 @@ The reader audit found PDF rendering, library/import paths, annotation layers, a
 - Annotated-PDF copy is implemented for the open book, with a `.mereth.json` manifest beside it. Password-protected PDFs are refused. Not yet checked in other PDF readers or the installed app.
 - Exports can be cancelled before they commit, and package and backup exports report progress. Not yet tried in the installed app.
 - Export replacement has been tested on Linux only, not on Windows filesystems.
-- Restore has native transactional/filesystem recovery code and source-level round-trip tests. Packaged UI clean-profile restore and recurring drill evidence remain unknown.
+- Restore has native transactional/filesystem recovery code and source-level round-trip tests. A quarterly [restore drill](../.github/workflows/restore-drill.yml) restores into an empty profile; packaged UI clean-profile restore remains unknown.
 - Every open route now shares inspection, duplicate handling and registration, and drag-and-drop works app-wide. Not yet tried in the installed Windows app.
 - Windows installed activation, first-paint/corpus stress, migration/purge recovery, accessibility/scaling, performance, and the full offline acceptance journey are not established; see the date-bound evidence in `RELEASE_STATUS.md`.
 

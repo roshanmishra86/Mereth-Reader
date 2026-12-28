@@ -8,7 +8,7 @@ Found by reading the source; nothing was run. Confirm each with a failing test b
 
 Order: data safety first (released as v0.2.1 with the core loop), then the rest.
 
-1. Data safety: database open failure shows an empty library (17.6); restore drill is a stub (17.3).
+1. Data safety: database open failure shows an empty library (17.6).
 2. Core loop: prompt management (FR-11.11); return to source (FR-10.2); evidence blocks (FR-10.1, 10.3); session recall (11.4); review context (FR-11.6–11.8).
 3. Reading: thumbnails (FR-8.1); page labels and PDF metadata (FR-8.1, FR-7.4).
 4. Export and integration: Quick Copy beyond notes (FR-14.1); Markdown export selection and fields (FR-14.2); note templates (FR-10.7); `mereth://` registration (14.2).
@@ -18,10 +18,10 @@ Also found, not scheduled: more keyboard shortcuts and feedback when one is unav
 
 ## Export and data safety
 
-Destination conflicts, atomic writers and CSV/TSV source references are done; see the [2026-12-28 evidence](audits/2026-12-28/export-import-launch.md).
+Destination conflicts, atomic writers, CSV/TSV source references and the automated restore drill (`.github/workflows/restore-drill.yml`) are done; see the [2026-12-28 evidence](audits/2026-12-28/export-import-launch.md).
 
 1. Annotated-PDF copy is implemented (2026-12-28). Open: check the output in Acrobat, Edge and other readers from the installed app. Password-protected PDFs are refused.
-2. Demonstrate backup creation and restore through the packaged UI in a clean profile, including assets and review due state; record recurring drill results. The native round trip is covered by an automated test; the packaged UI is not.
+2. Demonstrate backup creation and restore through the packaged UI in a clean profile, including assets and review due state. The native round trip is covered by the quarterly restore drill; the packaged UI is not. JSON backups omit collections and reading positions.
 3. Confirm export replacement on Windows (locked files, long and Unicode paths, OneDrive folders). The current evidence is from Linux.
 
 ## Release and renderer gates
