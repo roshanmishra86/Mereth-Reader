@@ -200,6 +200,7 @@ import type { SourceFocus } from "./utils/annotationFocus";
 import { renderMarkdownToHtml } from "./utils/markdownRenderer";
 import { resolveDeepLinkUiAction } from "./utils/deepLinkRouter";
 import { ExportModal, type ExportFormat } from "./components/ExportModal";
+import type { ExportSelection } from "./utils/exportJob";
 import { RestoreBackupModal } from "./components/RestoreBackupModal";
 import { DiagnosticExportModal } from "./components/DiagnosticExportModal";
 import { buildDiagnosticReport } from "./utils/diagnosticExport";
@@ -5342,6 +5343,7 @@ export function SettingsView({
     destination: string;
     fingerprint: string;
     preview: string;
+    selection: ExportSelection | null;
   } | null>(null);
 
   const diagnosticReport = buildDiagnosticReport(
@@ -5367,11 +5369,11 @@ export function SettingsView({
 
   // `approvedFingerprint` names the exact content the user agreed to replace.
   // The native writer refuses if the destination holds anything else.
-  const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null) => {
+  const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null, selection: ExportSelection | null) => {
     exportCancelledRef.current = false;
     setExportProgress(null);
     if (format === 'markdown') {
-      await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint });
+      await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint, selection });
     } else if (format === 'json_backup') {
       await invoke('db_create_json_backup', { destinationFile: destination, approvedFingerprint });
     } else if (format === 'review_csv') {
@@ -5390,15 +5392,15 @@ export function SettingsView({
     setExportStatus(`Export completed: ${destination}`);
   };
 
-  const runExport = async (format: ExportFormat, destination: string) => {
+  const runExport = async (format: ExportFormat, destination: string, selection: ExportSelection | null) => {
     if (!destination) throw new Error('Choose an explicit destination first.');
     setExportStatus(null);
     const decision = resolveDestinationSafety(await checkDestination(destination));
     if (decision.action === 'confirm_overwrite') {
-      setExportConflict({ format, destination, fingerprint: decision.fingerprint, preview: decision.preview });
+      setExportConflict({ format, destination, fingerprint: decision.fingerprint, preview: decision.preview, selection });
       return;
     }
-    await writeExport(format, destination, null);
+    await writeExport(format, destination, null, selection);
   };
 
   // The export dialog has closed by now, so failures are shown on the page.
@@ -5576,9 +5578,9 @@ export function SettingsView({
               path={exportConflict?.destination ?? ''}
               preview={exportConflict?.preview ?? ''}
               onOverwrite={() => void resolveExportConflict((conflict) =>
-                writeExport(conflict.format, conflict.destination, conflict.fingerprint))}
+                writeExport(conflict.format, conflict.destination, conflict.fingerprint, conflict.selection))}
               onRename={() => void resolveExportConflict((conflict) =>
-                runExport(conflict.format, suggestCopyPath(conflict.destination)))}
+                runExport(conflict.format, suggestCopyPath(conflict.destination), conflict.selection))}
               onCancel={() => setExportConflict(null)}
             />
           </div>

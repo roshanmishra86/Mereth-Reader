@@ -216,6 +216,96 @@ mod tests {
     }
 
     #[test]
+    fn test_markdown_package_carries_colour_tags_labels_ids_and_prompt_sources() {
+        let (db, tmp, doc, _note, prompt) = test_db_with_data();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE annotations SET color = 'evidence', page_label = 'iv' WHERE id = 'ann-1'",
+                [],
+            )
+            .unwrap();
+        }
+        db.create_review_prompt(&ReviewPrompt {
+            id: "prompt-draft".to_string(),
+            question: "Unfinished question".to_string(),
+            status: "draft".to_string(),
+            adopted_at: None,
+            ..prompt
+        })
+        .unwrap();
+        let out = tmp.path().join("package");
+        export_markdown_package(&db, tmp.path(), &out.to_string_lossy(), None).unwrap();
+
+        let source =
+            std::fs::read_to_string(out.join(format!("sources/source_{}.md", doc.id))).unwrap();
+        for expected in [
+            "<a id=\"ann-ann-1\"></a>",
+            "### Page iv",
+            "**Colour:** Evidence (#8fb583)",
+            "**Tags:** #finding",
+            "**Annotation ID:** `ann-1`",
+            "mereth://document/doc-1?page=0&annotation=ann-1",
+        ] {
+            assert!(source.contains(expected), "{expected} missing:\n{source}");
+        }
+
+        let reviews = std::fs::read_to_string(out.join("reviews/review_prompts.md")).unwrap();
+        for expected in [
+            "DRAFT — not adopted",
+            "**Source:** Test Document, p. iv",
+            "../sources/source_doc-1.md#ann-ann-1",
+            "mereth://review/prompt-draft",
+        ] {
+            assert!(reviews.contains(expected), "{expected} missing:\n{reviews}");
+        }
+    }
+
+    #[test]
+    fn test_markdown_package_exports_only_the_selection() {
+        use crate::export::destination::ExportControl;
+        use crate::export::markdown::{export_markdown_selection_with, ExportSelection};
+
+        let (db, tmp, _doc, _note, _prompt) = test_db_with_data();
+        let out = tmp.path().join("notes_only");
+        let manifest = export_markdown_selection_with(
+            &db,
+            tmp.path(),
+            &out.to_string_lossy(),
+            None,
+            &ExportSelection {
+                document_ids: Some(vec![]),
+                note_ids: Some(vec!["note-1".to_string()]),
+            },
+            &ExportControl::none(),
+        )
+        .unwrap();
+
+        assert_eq!(manifest.notes.len(), 1);
+        assert!(manifest.sources.is_empty());
+        // The only prompt comes from a book that was left out.
+        assert!(manifest.reviews.is_empty());
+        assert!(!out.join("sources/source_doc-1.md").exists());
+
+        let books = tmp.path().join("books_only");
+        let manifest = export_markdown_selection_with(
+            &db,
+            tmp.path(),
+            &books.to_string_lossy(),
+            None,
+            &ExportSelection {
+                document_ids: Some(vec!["doc-1".to_string()]),
+                note_ids: Some(vec![]),
+            },
+            &ExportControl::none(),
+        )
+        .unwrap();
+        assert!(manifest.notes.is_empty());
+        assert_eq!(manifest.sources.len(), 1);
+        assert_eq!(manifest.reviews.len(), 1);
+    }
+
+    #[test]
     fn test_create_json_backup_and_restore_roundtrip() {
         let (db, tmp, doc, note, prompt) = test_db_with_data();
         {
