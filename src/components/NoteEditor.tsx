@@ -14,7 +14,7 @@ import { BacklinksPanel } from './BacklinksPanel';
 import { SplitNoteModal } from './SplitNoteModal';
 import type { SplitNoteResult } from '../utils/noteSplit';
 import { renderMarkdownToHtml } from '../utils/markdownRenderer';
-import { copyQuickCopy } from '../utils/quickCopy';
+import { QuickCopyButtons } from './QuickCopyButtons';
 import { listPromptsForSource } from '../utils/promptsIo';
 import { pendingWork } from '../utils/pendingWork';
 
@@ -134,7 +134,6 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
 
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
   const saveStatusByNoteRef = useRef<Record<string, 'saved' | 'saving' | 'dirty'>>({});
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [promptCount, setPromptCount] = useState(0);
 
   const [splitModalOpen, setSplitModalOpen] = useState(false);
@@ -504,11 +503,13 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
               Remember
             </button>
           )}
-          <button className="outline-button" onClick={() => {
-            void copyQuickCopy({ kind: 'note', record: { ...note, title, body_markdown: bodyMarkdown } })
-              .then(() => setCopyStatus('Copied'))
-              .catch((err) => setCopyStatus(err instanceof Error ? err.message : 'Copy failed'));
-          }}>Quick Copy</button>
+          <QuickCopyButtons key={note.id} className="outline-button" item={() => {
+            const book = documents.find((doc) => doc.id === note.document_id);
+            return {
+              kind: 'note', record: { ...note, title, body_markdown: bodyMarkdown }, evidence: evidenceBlocks,
+              source: book ? { documentId: book.id, sourceTitle: book.title, sourceAuthor: book.author } : undefined,
+            };
+          }} />
 
           <button
             className="outline-button"
@@ -563,7 +564,6 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
       </div>
       <div className="note-context-summary" aria-live="polite">
         <span><b>Prompts from this note</b> · {promptCount}</span>
-        {copyStatus && <span>{copyStatus}</span>}
       </div>
 
       {/* Revisions History Drawer */}

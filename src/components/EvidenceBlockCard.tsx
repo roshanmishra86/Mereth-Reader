@@ -1,5 +1,6 @@
 import { Icon } from './icons';
 import React, { useEffect, useState } from 'react';
+import { QuickCopyButtons } from './QuickCopyButtons';
 import type { EvidenceBlockRecord } from '../utils/evidenceTypes';
 import { readEvidenceImageDataUrl } from '../utils/evidenceIo';
 import { paletteColorFor, paletteLabelFor, type PaletteEntry } from '../utils/annotationTypes';
@@ -222,7 +223,11 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
             ↗ Open in Document (p. {block.page_label})
           </button>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <QuickCopyButtons item={() => ({
+            kind: 'evidence', record: block,
+            source: sourceDeleted ? undefined : { sourceTitle: documentTitle, sourceAuthor: documentAuthor },
+          })} />
           {onRemember && (
             <button
               type="button"

@@ -1,5 +1,11 @@
 export type ExportFormat = 'markdown' | 'json_backup' | 'review_csv' | 'review_tsv' | 'annotated_pdf';
 
+/** The books and notes to put in a Markdown package. */
+export interface ExportSelection {
+  documentIds: string[];
+  noteIds: string[];
+}
+
 export type ExportDestinationKind = 'directory' | 'file';
 
 export interface ExportDefinition {

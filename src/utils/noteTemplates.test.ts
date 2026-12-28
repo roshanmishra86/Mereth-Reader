@@ -51,19 +51,18 @@ describe('Note Templates and Front Matter (Task 4.0 / ADR R3.0)', () => {
   describe('getDefaultTemplate', () => {
     it('returns valid templates for all four template types', () => {
       const sourceTpl = getDefaultTemplate('source');
-      expect(sourceTpl).toContain('type: "source"');
-      expect(sourceTpl).toContain('{{evidence_blocks}}');
+      expect(sourceTpl).toContain('# {{source_title}}');
+      expect(sourceTpl).toContain('## Excerpts & Notes');
 
       const conceptTpl = getDefaultTemplate('concept');
-      expect(conceptTpl).toContain('type: "concept"');
+      expect(conceptTpl).toContain('# {{title}}');
       expect(conceptTpl).toContain('## Core Thesis');
 
       const scratchTpl = getDefaultTemplate('scratch');
       expect(scratchTpl).toContain('type: "scratch"');
 
       const evidenceTpl = getDefaultTemplate('evidence_block');
-      expect(evidenceTpl).toContain('> {{quote}}');
-      expect(evidenceTpl).toContain('{{citation_formatted}}');
+      expect(evidenceTpl).toBe('{{comment}}');
     });
   });
 
