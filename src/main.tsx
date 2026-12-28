@@ -4170,6 +4170,7 @@ export function RightPane(props: ReaderProps) {
             <><div className="annotation-detail-nav"><button disabled={activeFilteredIndex <= 0} onClick={() => selectFilteredAt(activeFilteredIndex - 1)}>← Previous</button><span>{activeFilteredIndex + 1} / {filteredList.length}</span><button disabled={activeFilteredIndex < 0 || activeFilteredIndex >= filteredList.length - 1} onClick={() => selectFilteredAt(activeFilteredIndex + 1)}>Next →</button><button aria-label="Close annotation detail" onClick={() => props.setSelected('')}>×</button></div><AnnotationEditor
               annotation={detail}
               palette={props.palette}
+              source={{ sourceTitle: props.activeDocument.title, sourceAuthor: props.activeDocument.author }}
               onSave={(id, color, comment, tags) => void props.onAnnotationUpdated(id, color, comment, tags)}
               onTrash={(id) => void props.onTrashAnnotation(id)}
               onRemember={(ann) => props.onRememberAnnotation?.(ann)}
