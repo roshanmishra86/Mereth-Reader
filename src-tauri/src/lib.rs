@@ -1437,6 +1437,7 @@ fn db_export_markdown_package(
     app_handle: tauri::AppHandle,
     destination_dir: String,
     approved_fingerprint: Option<String>,
+    selection: Option<export::markdown::ExportSelection>,
     state: State<'_, AppState>,
     cancel: State<'_, ExportCancel>,
 ) -> Result<export::markdown::MarkdownPackageManifest, String> {
@@ -1446,11 +1447,12 @@ fn db_export_markdown_package(
         .map_err(|e| e.to_string())?;
     let db = export_database(&state)?;
     with_export_control(&app_handle, &cancel, |control| {
-        export::markdown::export_markdown_package_with(
+        export::markdown::export_markdown_selection_with(
             &db,
             &app_dir,
             &destination_dir,
             approved_fingerprint.as_deref(),
+            &selection.unwrap_or_default(),
             control,
         )
     })

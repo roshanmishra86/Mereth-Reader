@@ -6,7 +6,9 @@ import {
   getExportDefinition,
   type ExportFormat,
   type ExportProgressStage,
+  type ExportSelection,
 } from '../utils/exportJob';
+import { ExportScopePicker } from './ExportScopePicker';
 
 export interface ExportModalProps {
   progress?: { done: number; total: number } | null;
@@ -16,7 +18,8 @@ export interface ExportModalProps {
   annotatedTitle?: string;
   isOpen: boolean;
   onClose: () => void;
-  onExport: (format: ExportFormat, destination: string) => void | Promise<void>;
+  /** `selection` is null for everything; only a Markdown package takes one. */
+  onExport: (format: ExportFormat, destination: string, selection: ExportSelection | null) => void | Promise<void>;
   onChooseDestination: (format: ExportFormat) => Promise<string | null>;
 }
 
@@ -25,15 +28,17 @@ export type { ExportFormat } from '../utils/exportJob';
 export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, annotatedTitle, progress, onCancelExport }: ExportModalProps) {
   const [format, setFormat] = useState<ExportFormat>('markdown');
   const [destination, setDestination] = useState('');
+  const [selection, setSelection] = useState<ExportSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<ExportProgressStage>('idle');
   const trapRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose });
 
-  useEffect(() => { if (isOpen) { setFormat('markdown'); setDestination(''); setBusy(false); setError(null); setStage('idle'); } }, [isOpen]);
+  useEffect(() => { if (isOpen) { setFormat('markdown'); setDestination(''); setSelection(null); setBusy(false); setError(null); setStage('idle'); } }, [isOpen]);
   if (!isOpen) return null;
 
   const definition = getExportDefinition(format);
+  const nothingSelected = format === 'markdown' && selection !== null && !selection.documentIds.length && !selection.noteIds.length;
 
   const chooseDestination = async () => {
     setBusy(true); setError(null); setStage('choosing_destination');
@@ -52,7 +57,7 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, an
     setBusy(true); setError(null);
     setStage('exporting');
     try {
-      await onExport(format, destination);
+      await onExport(format, destination, format === 'markdown' ? selection : null);
       setStage('completed');
       onClose();
     } catch (err) {
@@ -73,6 +78,8 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, an
           <span><b>{option.label}</b><small>{option.description}{option.format === 'annotated_pdf' && (annotatedTitle ? ` Book: ${annotatedTitle}.` : ' Open a book first.')}</small></span>
         </label>)}
       </div>
+      {format === 'markdown' && <ExportScopePicker value={selection} onChange={setSelection} disabled={busy} />}
+      {nothingSelected && <p role="status">Choose at least one book or note.</p>}
       <div className="field-label">
         <span>Destination</span>
         <div className="modal-actions">
@@ -86,7 +93,7 @@ export function ExportModal({ isOpen, onClose, onExport, onChooseDestination, an
       {error && <div className="banner" role="alert">{error}</div>}
       <div className="modal-actions">{stage === 'exporting' && onCancelExport
         ? <button className="button" type="button" onClick={onCancelExport}>Cancel export</button>
-        : <button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button>}<button className="button primary" type="button" onClick={() => void submit()} disabled={busy}>{busy ? 'Exporting…' : 'Export'}</button></div>
+        : <button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button>}<button className="button primary" type="button" onClick={() => void submit()} disabled={busy || nothingSelected}>{busy ? 'Exporting…' : 'Export'}</button></div>
     </div>
   </div>;
 }
