@@ -28,6 +28,7 @@ interface LibraryViewProps {
   onToggleArchive: (docId: string, currentStatus: boolean) => void;
   onUpdateDocument: (doc: DocumentRecord) => void;
   onUpdateCollections: (collections: CollectionItem[]) => void;
+  onRemoveDocument: (docId: string) => void;
   onRestoreDocument: (docId: string) => void;
   onPurgeDocument: (doc: DocumentRecord, keepNotes: boolean) => Promise<void>;
 }
@@ -45,6 +46,7 @@ export function LibraryView({
   onToggleArchive,
   onUpdateDocument,
   onUpdateCollections,
+  onRemoveDocument,
   onRestoreDocument,
   onPurgeDocument,
 }: LibraryViewProps) {
@@ -369,7 +371,11 @@ export function LibraryView({
                     >
                       Read
                     </button>
-                    <button className="button secondary micro" onClick={() => setRemovingDoc(doc)}>
+                    <button
+                      className="button secondary micro"
+                      onClick={() => onRemoveDocument(doc.id)}
+                      title="Move to Recently Removed. Nothing is deleted; you can restore it."
+                    >
                       Remove
                     </button>
                     </>}

@@ -252,7 +252,7 @@ function Glyph({ name }: { name: IconName }) {
   return <Icon name={name} />;
 }
 
-function App() {
+export function App() {
   // The app opens to the Library. With no documents it shows honest empty
   // states — there is no bundled demo document and no fabricated content.
   const [destination, setDestination] = useState<Destination>("library");
@@ -274,6 +274,8 @@ function App() {
   const [dbReady, setDbReady] = useState(false);
   const pendingLaunchRoutesRef = useRef<LaunchRoutePayload[]>([]);
   useEffect(() => { documentsRef.current = documents; }, [documents]);
+  const removedDocumentsRef = useRef<DocumentRecord[]>([]);
+  useEffect(() => { removedDocumentsRef.current = removedDocuments; }, [removedDocuments]);
   const [activeSession, setActiveSession] = useState<ReadingSessionState | null>(null);
   const [collections, setCollections] = useState<CollectionItem[]>([]);
 
@@ -723,6 +725,7 @@ function App() {
           documentsRef.current = docs;
           setDocuments(docs);
         }
+        removedDocumentsRef.current = removed ?? [];
         setRemovedDocuments(removed ?? []);
 
         const cols = await invoke<CollectionItem[]>("db_get_collections");
@@ -1053,6 +1056,13 @@ function App() {
       if (!metadata.exists) throw new Error(`The PDF no longer exists at ${path}`);
       const existing = documentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
       if (existing) { await openDocument(existing); return; }
+      // A removed book keeps its record and annotations: bring that one back
+      // instead of registering the same PDF a second time.
+      const removed = removedDocumentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
+      if (removed) {
+        if (!await restoreAndOpen(removed.id)) setDestination('library');
+        return;
+      }
       const record = await registerPdf(metadata, mode);
       setDocuments((current) => [record, ...current.filter((doc) => doc.id !== record.id)]);
       await openDocument(record);
@@ -1406,6 +1416,12 @@ function App() {
   };
 
   function handleImportComplete(newDoc: DocumentRecord) {
+    if (newDoc.removed_at) {
+      void restoreAndOpen(newDoc.id);
+      setImportOpen(false);
+      return;
+    }
+
     // Opening a document already in the Library must not be treated as a new
     // import; it should simply take the reader to that existing record.
     const existingDocument = documents.find((document) => document.id === newDoc.id);
@@ -1454,7 +1470,10 @@ function App() {
     setActiveDocument(updatedDoc);
   }
 
+  // Ordinary removal is recoverable: the record, its annotations and its files
+  // are kept and can be restored from Recently Removed.
   async function handleDeleteRecord(docId: string) {
+    setOperationError(null);
     try {
       await invoke('db_remove_document', { id: docId });
     } catch (error) {
@@ -1462,24 +1481,45 @@ function App() {
       return;
     }
     const removed = documentsRef.current.find((doc) => doc.id === docId);
-    if (removed) setRemovedDocuments((items) => [{ ...removed, removed_at: new Date().toISOString() }, ...items]);
-    setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    if (activeDocument?.id === docId) {
-      evictPdfDocument(activeDocument.id);
-      closeActiveDocument();
+    documentsRef.current = documentsRef.current.filter((doc) => doc.id !== docId);
+    if (removed) {
+      const record = { ...removed, removed_at: new Date().toISOString() };
+      removedDocumentsRef.current = [record, ...removedDocumentsRef.current];
+      setRemovedDocuments((items) => [record, ...items]);
     }
+    setDocuments((prev) => prev.filter((d) => d.id !== docId));
+    durableIndexer.cancel(docId);
+    for (const job of jobQueueManager.getJobs()) {
+      if (job.document_id === docId && (job.status === 'running' || job.status === 'pending')) handleCancelJob(job.id);
+    }
+    if (activeDocumentRef.current?.id === docId) closeActiveDocument();
+    else evictPdfDocument(docId);
   }
 
-  async function handleRestoreDocument(docId: string) {
+  // Reads only refs and state setters: it is reachable from listeners that
+  // were registered on the first render.
+  async function handleRestoreDocument(docId: string): Promise<DocumentRecord | null> {
     setOperationError(null);
     try {
       await invoke('db_restore_document', { id: docId });
-      const restored = removedDocuments.find((doc) => doc.id === docId);
-      if (restored) setDocuments((items) => [{ ...restored, removed_at: null }, ...items]);
-      setRemovedDocuments((items) => items.filter((doc) => doc.id !== docId));
     } catch (error) {
       setOperationError(`Could not restore this document: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
     }
+    const removed = removedDocumentsRef.current.find((doc) => doc.id === docId);
+    if (!removed) return null;
+    const restored = { ...removed, removed_at: null };
+    removedDocumentsRef.current = removedDocumentsRef.current.filter((doc) => doc.id !== docId);
+    documentsRef.current = [restored, ...documentsRef.current];
+    setRemovedDocuments((items) => items.filter((doc) => doc.id !== docId));
+    setDocuments((items) => [restored, ...items.filter((doc) => doc.id !== docId)]);
+    return restored;
+  }
+
+  async function restoreAndOpen(docId: string): Promise<boolean> {
+    const restored = await handleRestoreDocument(docId);
+    if (restored) await openDocument(restored);
+    return Boolean(restored);
   }
 
   async function handlePurgeDocument(doc: DocumentRecord, keepNotes: boolean) {
@@ -1488,8 +1528,8 @@ function App() {
       await invoke('db_purge_document', { id: doc.id, keepNotes });
       setDocuments((items) => items.filter((item) => item.id !== doc.id));
       setRemovedDocuments((items) => items.filter((item) => item.id !== doc.id));
-      evictPdfDocument(doc.id);
-      if (activeDocument?.id === doc.id) closeActiveDocument();
+      if (activeDocumentRef.current?.id === doc.id) closeActiveDocument();
+      else evictPdfDocument(doc.id);
     } catch (error) {
       setOperationError(`Could not permanently delete this document: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
@@ -1658,6 +1698,7 @@ function App() {
             onToggleArchive={handleToggleArchive}
             onUpdateDocument={handleUpdateDocument}
             onUpdateCollections={handleUpdateCollections}
+            onRemoveDocument={(id) => void handleDeleteRecord(id)}
             onRestoreDocument={(id) => void handleRestoreDocument(id)}
             onPurgeDocument={handlePurgeDocument}
           />
@@ -1731,6 +1772,7 @@ function App() {
         onClose={() => { setImportOpen(false); setInitialImportPath(null); }}
         onImportComplete={handleImportComplete}
         existingDocuments={documents}
+        removedDocuments={removedDocuments}
         initialFilePath={initialImportPath}
         mode={pdfEntryMode}
       />

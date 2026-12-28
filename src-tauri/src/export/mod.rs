@@ -154,7 +154,7 @@ mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: doc.id.clone(),
+            document_id: Some(doc.id.clone()),
             page_index: 0,
             page_label: "1".to_string(),
             quote: "Evidence quote for export".to_string(),
@@ -165,6 +165,7 @@ mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "source_extracted".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         })
         .unwrap();
         let export_dir = tmp.path().join("exported_markdown");
@@ -210,7 +211,7 @@ mod tests {
             source_kind: "quote".to_string(),
             annotation_id: Some("ann-1".to_string()),
             image_asset_id: None,
-            document_id: doc.id.clone(),
+            document_id: Some(doc.id.clone()),
             page_index: 0,
             page_label: "1".to_string(),
             quote: "Key discovery passage".to_string(),
@@ -221,6 +222,7 @@ mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "source_extracted".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         })
         .unwrap();
         let backup_file = tmp.path().join("backup.json");

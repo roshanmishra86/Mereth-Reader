@@ -196,7 +196,7 @@ pub fn create_json_backup(
             .map_err(|e| e.to_string())?;
 
         let mut evidence_stmt = conn
-      .prepare("SELECT id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance FROM evidence_blocks")
+      .prepare("SELECT id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance, source_title FROM evidence_blocks")
       .map_err(|e| e.to_string())?;
         let evidence: Vec<EvidenceBlock> = evidence_stmt
             .query_map([], |row| {
@@ -225,6 +225,7 @@ pub fn create_json_backup(
                     created_at: row.get(13)?,
                     provenance: row.get(14)?,
                     original_provenance: row.get(15)?,
+                    source_title: row.get(16)?,
                 })
             })
             .map_err(|e| e.to_string())?

@@ -22,6 +22,8 @@ interface ImportModalProps {
   onClose: () => void;
   onImportComplete: (document: DocumentRecord) => void;
   existingDocuments: DocumentRecord[];
+  /** Books in Recently Removed: re-adding one restores it instead of duplicating it. */
+  removedDocuments?: DocumentRecord[];
   initialFilePath?: string | null;
   mode?: 'open' | 'import';
 }
@@ -31,6 +33,7 @@ export function ImportModal({
   onClose,
   onImportComplete,
   existingDocuments,
+  removedDocuments = [],
   initialFilePath,
   mode = 'open',
 }: ImportModalProps) {
@@ -113,6 +116,8 @@ export function ImportModal({
 
   if (!isOpen) return null;
 
+  const removedMatch = Boolean(duplicateMatch?.removed_at);
+
   async function processFilePath(filePath: string, openImmediately = false) {
     setIsProcessing(true);
     setError(null);
@@ -165,7 +170,8 @@ export function ImportModal({
       });
 
       // Duplicate check
-      const dupResult = detectDuplicateDocument(metadata.sha256_hash, existingDocuments);
+      // Library records come first so they win over a removed one with the same bytes.
+      const dupResult = detectDuplicateDocument(metadata.sha256_hash, [...existingDocuments, ...removedDocuments]);
       if (dupResult.isDuplicate && dupResult.existingDocument) {
         setDuplicateMatch(dupResult.existingDocument);
         if (openImmediately) {
@@ -224,6 +230,10 @@ export function ImportModal({
   }
 
   async function handleConfirmImport() {
+    if (removedMatch) {
+      handleOpenExisting();
+      return;
+    }
     if (candidate) await saveCandidate(candidate, ownershipMode);
   }
 
@@ -294,7 +304,14 @@ export function ImportModal({
                 <button className="button secondary micro" onClick={() => setCandidate(null)}>Change file</button>
               </div>
 
-              {duplicateMatch && (
+              {duplicateMatch && removedMatch && (
+                <div className="banner info duplicate-banner">
+                  <p><strong>In Recently Removed</strong></p>
+                  <p><em>"{duplicateMatch.title}"</em> has this SHA-256 fingerprint. Restoring brings it back with its annotations; no new copy is made.</p>
+                </div>
+              )}
+
+              {duplicateMatch && !removedMatch && (
                 <div className="banner info duplicate-banner">
                   <p><strong>Duplicate Document Found</strong></p>
                   <p>A document with matching SHA-256 fingerprint already exists in your library as <em>"{duplicateMatch.title}"</em>.</p>
@@ -305,7 +322,7 @@ export function ImportModal({
                 </div>
               )}
 
-              {!isOpenFlow && <fieldset className="ownership-selector">
+              {!isOpenFlow && !removedMatch && <fieldset className="ownership-selector">
                 <legend>Import option</legend>
 
                 <label className={`mode-option ${ownershipMode === 'open_in_place' ? 'selected' : ''}`}>
@@ -344,7 +361,9 @@ export function ImportModal({
           <button className="button secondary" onClick={onClose} disabled={isProcessing}>Cancel</button>
           {candidate && (
             <button className="button primary" onClick={handleConfirmImport} disabled={isProcessing}>
-              {isProcessing ? (isOpenFlow ? 'Opening…' : 'Importing…') : (isOpenFlow ? 'Open PDF' : 'Import PDF')}
+              {isProcessing
+                ? (isOpenFlow ? 'Opening…' : 'Importing…')
+                : removedMatch ? 'Restore and open' : (isOpenFlow ? 'Open PDF' : 'Import PDF')}
             </button>
           )}
         </footer>

@@ -608,12 +608,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       type="button"
                       className="knowledge-source-jump"
                       onClick={() => onNavigateToSource?.(block)}
-                      title="Jump to source in document"
+                      disabled={!block.document_id}
+                      title={block.document_id ? 'Jump to source in document' : 'Source book deleted'}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', width: '100%' }}>
-                        <b>Linked PDF source</b>
-                        <small>p. {block.page_label} ↗</small>
+                        <b>{block.document_id ? 'Linked PDF source' : 'Source book deleted'}</b>
+                        <small>p. {block.page_label}{block.document_id ? ' ↗' : ''}</small>
                       </div>
+                      {!block.document_id && block.source_title && <small>{block.source_title}</small>}
                       <q>{block.quote || 'Linked source'}</q>
                     </button>
 

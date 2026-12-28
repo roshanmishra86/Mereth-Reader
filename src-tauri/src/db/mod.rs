@@ -509,14 +509,7 @@ impl Database {
     }
 
     pub fn delete_document(&self, id: &str) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
-        let rows_affected = conn
-            .execute("DELETE FROM documents WHERE id = ?1", params![id])
-            .map_err(|e| e.to_string())?;
-        if rows_affected == 0 {
-            return Err(format!("Document not found: {}", id));
-        }
-        Ok(())
+        self.delete_document_with_note_policy(id, false)
     }
 
     /// Permanently removes a document and its owned data while optionally
@@ -534,6 +527,26 @@ impl Database {
                 params![id],
             ).map_err(|e| e.to_string())?;
         }
+        // A review prompt whose every source is about to be deleted goes with
+        // its history and schedule (both cascade). The foreign keys alone would
+        // null both sources and violate the prompt's "has a source" CHECK.
+        // Source notes still attached here are the ones being deleted.
+        tx.execute(
+            "WITH doomed_annotations AS (SELECT id FROM annotations WHERE document_id = ?1),
+                  doomed_notes AS (SELECT id FROM notes WHERE document_id = ?1)
+             DELETE FROM review_prompts
+             WHERE (annotation_id IS NOT NULL OR note_id IS NOT NULL)
+               AND (annotation_id IS NULL OR annotation_id IN (SELECT id FROM doomed_annotations))
+               AND (note_id IS NULL OR note_id IN (SELECT id FROM doomed_notes))",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+        // The full-text index is a virtual table, so no foreign key clears it.
+        tx.execute(
+            "DELETE FROM fts_document_text WHERE document_id = ?1",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
         let rows_affected = tx
             .execute("DELETE FROM documents WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
@@ -1067,6 +1080,9 @@ impl Database {
         }
     }
 }
+
+#[cfg(test)]
+mod library_removal_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1896,7 +1912,7 @@ mod tests {
             let rows: i64 = conn
                 .query_row("SELECT count(*) FROM migration_metadata", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(rows, 16);
+            assert_eq!(rows, 17);
         }
     }
 
@@ -1957,6 +1973,9 @@ mod tests {
                 conn.execute(&format!("DROP TABLE IF EXISTS {table}"), [])
                     .unwrap();
             }
+            // Migration 17's trigger would otherwise outlive its dropped table.
+            conn.execute("DROP TRIGGER evidence_blocks_keep_source_title", [])
+                .unwrap();
             // Recreate document_versions in its genuine v3-era shape. Migrations
             // 1-3 do not re-run (current_version is 3), so the table must look like
             // a real v3-era table: no page_geometry_json (migration 10) and no
@@ -1994,7 +2013,7 @@ mod tests {
             let rows: i64 = conn
                 .query_row("SELECT count(*) FROM migration_metadata", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(rows, 16);
+            assert_eq!(rows, 17);
             drop(conn);
             // Pre-existing data survived the forward migration.
             let doc = db

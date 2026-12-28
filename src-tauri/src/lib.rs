@@ -60,6 +60,14 @@ fn stage_managed_pdf_for_purge(
         return Ok(None);
     }
 
+    // A copy that is already gone leaves only records to delete.
+    if matches!(
+        fs::symlink_metadata(&document.filepath),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound
+    ) {
+        return Ok(None);
+    }
+
     let managed_dir = app_dir.join("documents");
     let canonical_dir = fs::canonicalize(&managed_dir)
         .map_err(|error| format!("Managed documents directory is unavailable: {error}"))?;
@@ -291,11 +299,17 @@ fn db_purge_document(
         .map_err(|e| e.to_string())?;
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
-    let doc = db.get_document_by_id(&id)?.ok_or("Document not found")?;
+    purge_document(&app_dir, db, &id, keep_notes)
+}
 
-    let staged = stage_managed_pdf_for_purge(&app_dir, &doc)?;
+/// Permanently deletes a document's records and, for Mereth-owned copies only,
+/// its managed PDF. The file is restored if the database delete fails.
+fn purge_document(app_dir: &Path, db: &Database, id: &str, keep_notes: bool) -> Result<(), String> {
+    let doc = db.get_document_by_id(id)?.ok_or("Document not found")?;
 
-    if let Err(error) = db.delete_document_with_note_policy(&id, keep_notes) {
+    let staged = stage_managed_pdf_for_purge(app_dir, &doc)?;
+
+    if let Err(error) = db.delete_document_with_note_policy(id, keep_notes) {
         if let Some(stage) = &staged {
             let _ = fs::rename(&stage.staged, &stage.original);
         }

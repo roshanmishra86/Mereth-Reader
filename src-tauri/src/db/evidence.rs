@@ -35,7 +35,9 @@ pub struct EvidenceBlock {
     pub annotation_id: Option<String>,
     #[serde(default)]
     pub image_asset_id: Option<String>,
-    pub document_id: String,
+    /// `None` once the source book has been permanently deleted.
+    #[serde(default)]
+    pub document_id: Option<String>,
     pub page_index: i64,
     pub page_label: String,
     #[serde(default)]
@@ -51,9 +53,12 @@ pub struct EvidenceBlock {
     pub provenance: String,
     #[serde(default)]
     pub original_provenance: Option<String>,
+    /// Title of the source book, recorded when that book is deleted.
+    #[serde(default)]
+    pub source_title: String,
 }
 
-const EVIDENCE_COLS: &str = "id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance";
+const EVIDENCE_COLS: &str = "id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance, source_title";
 
 fn map_row_to_evidence(row: &rusqlite::Row<'_>) -> rusqlite::Result<EvidenceBlock> {
     let tags_json: String = row.get(10)?;
@@ -74,6 +79,7 @@ fn map_row_to_evidence(row: &rusqlite::Row<'_>) -> rusqlite::Result<EvidenceBloc
         created_at: row.get(13)?,
         provenance: row.get(14)?,
         original_provenance: row.get(15)?,
+        source_title: row.get(16)?,
     })
 }
 
@@ -133,7 +139,7 @@ impl Database {
         };
 
         tx.execute(
-      &format!("INSERT INTO evidence_blocks ({EVIDENCE_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"),
+      &format!("INSERT INTO evidence_blocks ({EVIDENCE_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"),
       params![
         block_id,
         block.note_id,
@@ -151,6 +157,7 @@ impl Database {
         created_at,
         block.provenance,
         block.original_provenance,
+        block.source_title,
       ],
     )
     .map_err(|e| format!("Failed to insert evidence block: {e}"))?;
@@ -174,6 +181,7 @@ impl Database {
             created_at,
             provenance: block.provenance.clone(),
             original_provenance: block.original_provenance.clone(),
+            source_title: block.source_title.clone(),
         })
     }
 
@@ -189,6 +197,9 @@ impl Database {
     ) -> Result<CaptureToSourceNoteResult, String> {
         validate_source_kind(&block.source_kind)?;
         validate_provenance(&block.provenance)?;
+        if block.document_id.is_none() {
+            return Err("Capturing to a source note requires a source book".to_string());
+        }
 
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let now = current_timestamp(&conn).map_err(|e| e.to_string())?;
@@ -255,7 +266,7 @@ impl Database {
                         note_type: "source".to_string(),
                         title,
                         body_markdown: body,
-                        document_id: Some(block.document_id.clone()),
+                        document_id: block.document_id.clone(),
                         deleted_at: None,
                         created_at: now.clone(),
                         updated_at: now.clone(),
@@ -304,7 +315,7 @@ impl Database {
         };
 
         tx.execute(
-      &format!("INSERT INTO evidence_blocks ({EVIDENCE_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"),
+      &format!("INSERT INTO evidence_blocks ({EVIDENCE_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"),
       params![
         block_id,
         note.id,
@@ -322,6 +333,7 @@ impl Database {
         created_at,
         block.provenance,
         block.original_provenance,
+        block.source_title,
       ],
     )
     .map_err(|e| format!("Failed to insert evidence block: {e}"))?;
@@ -348,6 +360,7 @@ impl Database {
                 created_at,
                 provenance: block.provenance.clone(),
                 original_provenance: block.original_provenance.clone(),
+                source_title: block.source_title.clone(),
             },
         })
     }
@@ -435,14 +448,20 @@ impl Database {
     ) -> Result<Vec<AttachedEvidenceBlock>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-      .prepare(
-        "SELECT e.quote, e.page_label, COALESCE(d.title, 'Unknown Document') AS document_title, e.user_comment
+            .prepare(
+                "SELECT e.quote, e.page_label,
+           CASE
+             WHEN e.document_id IS NOT NULL THEN COALESCE(d.title, 'Unknown Document')
+             WHEN e.source_title = '' THEN 'Source book deleted'
+             ELSE e.source_title || ' — source book deleted'
+           END AS document_title,
+           e.user_comment
          FROM evidence_blocks e
          LEFT JOIN documents d ON e.document_id = d.id
          WHERE e.note_id = ?1
          ORDER BY e.sort_order ASC, e.created_at ASC",
-      )
-      .map_err(|e| e.to_string())?;
+            )
+            .map_err(|e| e.to_string())?;
 
         let rows = stmt
             .query_map(params![note_id], |r| {
@@ -534,7 +553,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: doc_id.clone(),
+            document_id: Some(doc_id.clone()),
             page_index: 2,
             page_label: "249".to_string(),
             quote: "Testing produces superior retention.".to_string(),
@@ -545,6 +564,7 @@ pub mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "source_extracted".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
 
         let created = db.add_evidence_block(&block).unwrap();
@@ -567,7 +587,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: doc_id.clone(),
+            document_id: Some(doc_id.clone()),
             page_index: 1,
             page_label: "10".to_string(),
             quote: "Quote 1".to_string(),
@@ -578,6 +598,7 @@ pub mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "user_authored".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
         let block2 = EvidenceBlock {
             id: "eb-20".to_string(),
@@ -585,7 +606,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: doc_id.clone(),
+            document_id: Some(doc_id.clone()),
             page_index: 2,
             page_label: "20".to_string(),
             quote: "Quote 2".to_string(),
@@ -596,6 +617,7 @@ pub mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "user_authored".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
 
         db.add_evidence_block(&block1).unwrap();
@@ -660,7 +682,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: Some("ann-for-eb".to_string()),
             image_asset_id: None,
-            document_id: doc_id.clone(),
+            document_id: Some(doc_id.clone()),
             page_index: 1,
             page_label: "1".to_string(),
             quote: "Direct text quote from PDF".to_string(),
@@ -671,6 +693,7 @@ pub mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "source_extracted".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
         db.add_evidence_block(&block).unwrap();
 
@@ -721,7 +744,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: doc_id.clone(),
+            document_id: Some(doc_id.clone()),
             page_index: 0,
             page_label: "1".to_string(),
             quote: "First extracted quote.".to_string(),
@@ -732,6 +755,7 @@ pub mod tests {
             created_at: "".to_string(),
             provenance: "user_authored".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
 
         // First capture creates a new source note and inserts evidence block
@@ -753,7 +777,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: doc_id.clone(),
+            document_id: Some(doc_id.clone()),
             page_index: 2,
             page_label: "3".to_string(),
             quote: "Second extracted quote.".to_string(),
@@ -764,6 +788,7 @@ pub mod tests {
             created_at: "".to_string(),
             provenance: "user_authored".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
 
         let res2 = db.capture_annotation_to_source_note(&block2).unwrap();

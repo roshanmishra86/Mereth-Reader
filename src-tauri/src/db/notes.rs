@@ -108,12 +108,19 @@ impl Database {
     /// Permanently removes notes once their recoverable-trash window has elapsed.
     /// This runs at the persistence boundary so every notes listing observes the
     /// same retention policy, regardless of which UI requested it.
+    /// A note that is a review prompt's only source stays in Trash: deleting it
+    /// would violate the prompt's source constraint and, because this runs at
+    /// startup, stop the database from opening.
     pub(crate) fn purge_expired_trashed_notes(&self) -> Result<usize, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
             "DELETE FROM notes
          WHERE deleted_at IS NOT NULL
-           AND julianday(deleted_at) <= julianday('now', ?1)",
+           AND julianday(deleted_at) <= julianday('now', ?1)
+           AND NOT EXISTS (
+             SELECT 1 FROM review_prompts p
+             WHERE p.note_id = notes.id AND p.annotation_id IS NULL
+           )",
             params![format!("-{TRASH_RETENTION_DAYS} days")],
         )
         .map_err(|e| format!("Failed to purge expired trashed notes: {e}"))
