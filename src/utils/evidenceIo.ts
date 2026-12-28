@@ -4,11 +4,17 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import type { EvidenceBlockRecord } from './evidenceTypes';
+import { bytesToDataUrl } from './annotationIo';
 
 export async function addEvidenceBlock(
   block: EvidenceBlockRecord
 ): Promise<EvidenceBlockRecord> {
   return await invoke<EvidenceBlockRecord>('db_add_evidence_block', { block });
+}
+
+export async function readEvidenceImageDataUrl(blockId: string): Promise<string> {
+  const bytes = await invoke<ArrayBuffer>('db_read_evidence_image', { blockId });
+  return bytesToDataUrl(new Uint8Array(bytes));
 }
 
 export async function getNoteEvidenceBlocks(

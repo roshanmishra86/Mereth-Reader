@@ -1,6 +1,7 @@
 import { Icon } from './icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { EvidenceBlockRecord } from '../utils/evidenceTypes';
+import { readEvidenceImageDataUrl } from '../utils/evidenceIo';
 
 interface EvidenceBlockCardProps {
   block: EvidenceBlockRecord;
@@ -32,6 +33,19 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
   const [isEditingComment, setIsEditingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState(block.user_comment);
   const sourceDeleted = !block.document_id;
+  const isImage = block.source_kind === 'area_image';
+  // undefined while loading, null when the picture cannot be read.
+  const [picture, setPicture] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isImage) return;
+    let cancelled = false;
+    setPicture(undefined);
+    readEvidenceImageDataUrl(block.id)
+      .then((url) => { if (!cancelled) setPicture(url); })
+      .catch(() => { if (!cancelled) setPicture(null); });
+    return () => { cancelled = true; };
+  }, [block.id, isImage]);
 
   const handleSaveComment = () => {
     setIsEditingComment(false);
@@ -109,9 +123,19 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
         </div>
       </div>
 
-      <blockquote className="evidence-card-quote">
-        {block.quote || '(No quote text recorded)'}
-      </blockquote>
+      {isImage && picture && (
+        <img
+          className="evidence-card-image"
+          src={picture}
+          alt={`Area excerpt from ${(sourceDeleted ? block.source_title : documentTitle) || 'Document'}, page ${block.page_label}`}
+        />
+      )}
+      {isImage && picture === null && <p className="dimmed">Image unavailable</p>}
+      {(!isImage || block.quote) && (
+        <blockquote className="evidence-card-quote">
+          {block.quote || '(No quote text recorded)'}
+        </blockquote>
+      )}
 
       {block.tags.length > 0 && (
         <div className="badges-row">
