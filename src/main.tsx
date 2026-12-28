@@ -5398,7 +5398,7 @@ export function SettingsView({
             <p>Create readable packages or a complete backup containing evidence and area-capture files.</p>
             <div className="destination-rule" />
             <div className="setting-state">
-              <div><b>Export</b><p>Write Markdown, a JSON backup, or review CSV/TSV through the native destination picker. Annotated PDF copy is shown but awaits its native writer.</p></div>
+              <div><b>Export</b><p>Choose a Markdown package, JSON backup, or CSV or TSV review table.</p></div>
               <button className="wide-action primary" disabled={exportWriting} onClick={() => setExportOpen(true)}>Export...</button>
             </div>
             <div className="setting-state">
