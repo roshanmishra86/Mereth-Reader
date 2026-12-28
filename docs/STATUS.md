@@ -2,11 +2,11 @@
 
 **Audit date:** 2026-10-06. The reader and Knowledge audits were source inspections and did not run tests or the packaged application. A separate validation audit ran bounded build, test, formatting, probe, and configuration checks; it did not complete the frontend suite or `cargo check`, and did not test Windows runtime.
 
-**Update 2026-12-28:** export safety, managed-import cleanup and launch errors were fixed in source and the full automated suite was run. See the [evidence](audits/2026-12-28/export-import-launch.md). These changes are not in a published release.
+**Update 2026-12-28:** export safety, managed-import cleanup, launch errors, annotated-PDF copy, export progress/cancel, app-wide drag-and-drop, and stylesheet cleanup were merged into `master` and published in personal-use release v0.2.0. See the [evidence](audits/2026-12-28/export-import-launch.md) and [RELEASE_STATUS.md](../RELEASE_STATUS.md).
 
 ## Release
 
-The latest recorded release is v0.1.5, published for personal use on 2026-09-22. Its automated quality and Windows installer workflows passed, but the final installer was not manually smoke-tested on Windows. Production readiness is not established. Historical release facts and dated evidence remain in [RELEASE_STATUS.md](../RELEASE_STATUS.md).
+The latest recorded release is v0.2.0, published for personal use on 2026-12-28. Its automated quality and Windows installer workflows passed, but the final installer has not yet been manually smoke-tested on Windows (`docs/WINDOWS_VALIDATION.md`). Production readiness is not established. Historical release facts and dated evidence remain in [RELEASE_STATUS.md](../RELEASE_STATUS.md).
 
 ## Implemented in source
 

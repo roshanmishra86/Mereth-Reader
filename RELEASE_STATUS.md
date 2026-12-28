@@ -1,7 +1,24 @@
 # Release status and evidence
 
-**Status: v0.1.5 published for personal use; production readiness not established.** This file records what is supported by repository
+**Status: v0.2.0 published for personal use; production readiness not established.** This file records what is supported by repository
 evidence, not what an unrun build, workflow, or installed application might do.
+
+## v0.2.0 personal-use release on 2026-12-28
+
+Merged the v1 export, data-safety, import, library-removal, annotated-PDF copy,
+export progress/cancel, and stylesheet-refactor PR stack (`#19`–`#27`), plus
+local design-package alignment for U25.
+Release commit: `05f3412b1897a147fbef7e1bab31b8eeefa978f5` (tag `v0.2.0`).
+Release notes: [v0.2.0](docs/releases/v0.2.0.md).
+
+- Local frontend verification passed: TypeScript checking, Vite production build, and all 700 frontend tests across 93 files.
+- [Quality workflow](https://github.com/roshanmishra86/Mereth-Reader/actions/runs/52300769948) passed, including frontend build/tests, Rust formatting, compilation, and Rust unit tests.
+- [Windows installer workflow](https://github.com/roshanmishra86/Mereth-Reader/actions/runs/52300770116) passed, including updater-asset validation.
+- Downloaded installer (`Mereth-Reader_0.2.0_x64-setup.exe`, 6,704,105 bytes), signature, and `latest.json` SHA-256 digests matched GitHub's asset digests.
+- Installer SHA-256: `dd1628d789dd21c0671998559a367d065ac641290864b0aba0f6a8b6e9158632`.
+- Manifest version (`0.2.0`), installer API URL (asset `958555828`), and signature matched the release assets.
+- [v0.2.0](https://github.com/roshanmishra86/Mereth-Reader/releases/tag/v0.2.0) published as latest on 2026-12-28 at 13:12:09 UTC.
+- Manual Windows 11 validation (`docs/WINDOWS_VALIDATION.md`) has not yet been performed on this installer.
 
 ## v0.1.5 close-button fix on 2026-09-22
 

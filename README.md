@@ -7,7 +7,7 @@ to remain on the device; Mereth has no account or cloud-service dependency.
 
 ## Current status
 
-**v0.1.5 is published for personal use; production readiness is not established.**
+**v0.2.0 is published for personal use; production readiness is not established.**
 Source audits find implemented reader, notes, review, and export paths, but that
 does not establish complete or safe packaged workflows. Keep independent copies
 of important research data.
