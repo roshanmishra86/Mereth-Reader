@@ -182,6 +182,7 @@ import { limitReviewSession, removeUpcomingPrompt } from "./utils/reviewSession"
 import type { RecentReviewEventRecord } from "./utils/reviewIo";
 import { PromptRepairModal } from "./components/PromptRepairModal";
 import { PromptLibrary, type PromptChange } from "./components/PromptLibrary";
+import { ReviewSourcePanel, type ReviewSourceContext } from "./components/ReviewSourcePanel";
 import { SettingsReview } from "./components/SettingsReview";
 import { hasRepeatedFailures, type PromptRepairResult } from "./utils/promptRepair";
 import { applyQueueControl, DEFAULT_REVIEW_QUEUE_PREFERENCES, type ReviewQueuePreferences } from "./utils/queueControls";
@@ -4326,12 +4327,7 @@ export function ReviewView({
   const [synthesisText, setSynthesisText] = useState('');
   const [isSavingSynthesis, setIsSavingSynthesis] = useState(false);
   const [synthesisSaved, setSynthesisSaved] = useState(false);
-  const [sourceContext, setSourceContext] = useState<{
-    label: string;
-    excerpt: string;
-    annotation?: AnnotationRecord;
-    noteId?: string;
-  } | null>(null);
+  const [sourceContext, setSourceContext] = useState<ReviewSourceContext | null>(null);
   // U19: browsable review history (recent events across all prompts).
   const [historyOpen, setHistoryOpen] = useState(false);
   const [recentEvents, setRecentEvents] = useState<RecentReviewEventRecord[]>([]);
@@ -5172,49 +5168,30 @@ export function ReviewView({
             </>
           ) : (
             <>
-              {session.current.userResponse && (
-                <div className="evidence-block">
-                  <b>Your response</b>
-                  <p>{session.current.userResponse}</p>
-                </div>
-              )}
-              <div className="evidence-block">
-                <b>Adopted answer</b>
-                <p>{(isCloze ? clozeCard?.answer : session.current.prompt.answer) || 'No adopted answer text was saved for this prompt.'}</p>
-              </div>
-              <div className="evidence-block">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <b>Linked source</b>
-                  {sourceContext?.annotation && onNavigateToAnnotation && (
-                    <button
-                      type="button"
-                      className="button micro primary"
-                      onClick={() => onNavigateToAnnotation(sourceContext.annotation!)}
-                      title="Jump to the source page in the PDF reader (Shortcut: J)"
-                      disabled={isRatingInFlight}
-                    >
-                      Open page in PDF (J)
-                    </button>
+              <div className="review-compare">
+                <div>
+                  {session.current.userResponse && (
+                    <div className="evidence-block">
+                      <b>Your response</b>
+                      <p>{session.current.userResponse}</p>
+                    </div>
                   )}
-                  {sourceContext?.noteId && onNavigateToNote && (
-                    <button
-                      type="button"
-                      className="button micro primary"
-                      onClick={() => onNavigateToNote(sourceContext.noteId!)}
-                      title="Jump to note in Knowledge view (Shortcut: J)"
-                      disabled={isRatingInFlight}
-                    >
-                      Open note (J)
-                    </button>
-                  )}
+                  <div className="evidence-block">
+                    <b>Adopted answer</b>
+                    <p>{(isCloze ? clozeCard?.answer : session.current.prompt.answer) || 'No adopted answer text was saved for this prompt.'}</p>
+                  </div>
                 </div>
-                {sourceContext ? (
-                  <><small>{sourceContext.label}</small><p>{sourceContext.excerpt || 'The linked source has no excerpt text.'}</p></>
-                ) : (
-                  <small>The linked source could not be resolved.</small>
-                )}
+                <ReviewSourcePanel
+                  source={sourceContext}
+                  onOpenAnnotation={onNavigateToAnnotation}
+                  onOpenNote={onNavigateToNote}
+                  disabled={isRatingInFlight}
+                />
               </div>
-              <div className="review-ratings">
+              <p id="review-rating-note" className="review-rating-note">
+                Again means not recalled. Hard, Good and Easy all count as successful recall: Hard is recall with substantial difficulty.
+              </p>
+              <div className="review-ratings" role="group" aria-label="Rate your recall" aria-describedby="review-rating-note">
                 {previewBase.map(({ outcome, interval }) => (
                   <button key={outcome} className="wide-action" onClick={() => void rate(outcome)} disabled={isRatingInFlight}>
                     {outcome === 'again'
