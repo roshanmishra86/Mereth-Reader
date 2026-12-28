@@ -639,6 +639,18 @@ pub fn restore_from_backup(
     ).map_err(|e| format!("Failed to restore evidence block {}: {e}", block.id))?;
     }
 
+    for (block_id, relative_path) in &archive.evidence_images {
+        validate_asset_relative_path(relative_path)?;
+        if !archive.asset_files.contains_key(relative_path) {
+            return Err(format!("Backup is missing the picture of excerpt {block_id}"));
+        }
+        tx.execute(
+            "UPDATE evidence_blocks SET image_path = ?2 WHERE id = ?1 AND source_kind = 'area_image'",
+            params![block_id, relative_path],
+        )
+        .map_err(|e| format!("Failed to restore excerpt image {block_id}: {e}"))?;
+    }
+
     // 5. Restore Note Revisions
     for rev in &archive.note_revisions {
         tx.execute(

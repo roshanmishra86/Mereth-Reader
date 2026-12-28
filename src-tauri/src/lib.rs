@@ -658,6 +658,22 @@ fn db_create_area_capture(
 // through the typed asset row. The read resolves the path server-side from the
 // row id, so this cannot be used as an arbitrary-file oracle.
 #[tauri::command]
+fn db_read_evidence_image(
+    app_handle: tauri::AppHandle,
+    block_id: String,
+    state: State<'_, AppState>,
+) -> Result<tauri::ipc::Response, String> {
+    let app_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    let lock = state.db.lock().unwrap();
+    let db = lock.as_ref().ok_or("Database not initialized")?;
+    let bytes = db.read_evidence_image(&app_dir, &block_id)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
 fn db_read_annotation_asset_file(
     app_handle: tauri::AppHandle,
     asset_id: String,
@@ -1512,6 +1528,7 @@ pub fn run() {
             db_delete_annotation_asset,
             db_create_area_capture,
             db_read_annotation_asset_file,
+            db_read_evidence_image,
             db_check_document_version_state,
             db_register_document_version,
             db_update_version_geometry,

@@ -4,6 +4,7 @@
 //! page labels, deep links, and user comments.
 //! Foreign keys protect against quote loss via ON DELETE SET NULL on annotations.
 
+use super::annotations::{asset_full_path, validate_asset_relative_path};
 use super::notes::{map_row_to_note, Note, NOTE_COLS};
 use super::Database;
 use rusqlite::{params, OptionalExtension};
@@ -24,6 +25,8 @@ pub struct AttachedEvidenceBlock {
     pub page_label: String,
     pub document_title: String,
     pub user_comment: String,
+    pub id: String,
+    pub image_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -467,10 +470,35 @@ impl Database {
     /// The bitmap of an image excerpt, which outlives its annotation and book.
     pub fn read_evidence_image(
         &self,
-        _app_dir: &std::path::Path,
-        _block_id: &str,
+        app_dir: &std::path::Path,
+        block_id: &str,
     ) -> Result<Vec<u8>, String> {
-        Err("not implemented".into())
+        let relative_path: String = {
+            let conn = self.conn.lock().map_err(|e| e.to_string())?;
+            conn.query_row(
+                "SELECT image_path FROM evidence_blocks WHERE id = ?1 AND image_path <> ''",
+                params![block_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| format!("Excerpt image not found: {block_id}"))?
+        };
+        validate_asset_relative_path(&relative_path)?;
+        std::fs::read(asset_full_path(app_dir, &relative_path)?)
+            .map_err(|e| format!("Excerpt image is unreadable: {e}"))
+    }
+
+    /// `(block id, relative path)` of every excerpt that has a picture.
+    pub(crate) fn evidence_image_paths(&self) -> Result<Vec<(String, String)>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT id, image_path FROM evidence_blocks WHERE image_path <> ''")
+            .map_err(|e| e.to_string())?;
+        let found = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string());
+        found
     }
 
     /// Lists attached evidence blocks for a note including the source document title.
@@ -487,7 +515,7 @@ impl Database {
              WHEN e.source_title = '' THEN 'Source book deleted'
              ELSE e.source_title || ' — source book deleted'
            END AS document_title,
-           e.user_comment
+           e.user_comment, e.id, e.image_path
          FROM evidence_blocks e
          LEFT JOIN documents d ON e.document_id = d.id
          WHERE e.note_id = ?1
@@ -502,6 +530,8 @@ impl Database {
                     page_label: r.get(1)?,
                     document_title: r.get(2)?,
                     user_comment: r.get(3)?,
+                    id: r.get(4)?,
+                    image_path: r.get(5)?,
                 })
             })
             .map_err(|e| e.to_string())?;

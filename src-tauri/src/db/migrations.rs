@@ -18,7 +18,7 @@ pub enum MigrationError {
 }
 
 /// The highest migration version this engine knows how to apply.
-const LATEST_MIGRATION_VERSION: i32 = 17;
+const LATEST_MIGRATION_VERSION: i32 = 18;
 
 /// Runs forward-only migrations.
 ///
@@ -1235,6 +1235,38 @@ pub(crate) fn run_migrations_up_to(
             )?;
             tx.commit()?;
             conn.execute("PRAGMA foreign_keys = ON", [])?;
+        }
+
+        if current_version < 18 && target >= 18 {
+            // An image excerpt records its own bitmap, so the picture survives
+            // the purge of its annotation or book. The trigger covers every
+            // insert path; the app captures excerpts by annotation id only.
+            let tx = conn.transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE evidence_blocks ADD COLUMN image_path TEXT NOT NULL DEFAULT '';
+        UPDATE evidence_blocks SET image_path = COALESCE(
+          (SELECT relative_path FROM annotation_assets WHERE id = evidence_blocks.image_asset_id),
+          (SELECT relative_path FROM annotation_assets
+             WHERE annotation_id = evidence_blocks.annotation_id ORDER BY created_at, id LIMIT 1),
+          '')
+        WHERE source_kind = 'area_image';
+        CREATE TRIGGER evidence_blocks_keep_image_path AFTER INSERT ON evidence_blocks
+        WHEN NEW.source_kind = 'area_image'
+        BEGIN
+          UPDATE evidence_blocks SET image_path = COALESCE(
+            (SELECT relative_path FROM annotation_assets WHERE id = NEW.image_asset_id),
+            (SELECT relative_path FROM annotation_assets
+               WHERE annotation_id = NEW.annotation_id ORDER BY created_at, id LIMIT 1),
+            '')
+          WHERE id = NEW.id;
+        END;",
+            )?;
+            tx.execute(
+                "INSERT INTO migration_metadata (version, applied_at, checksum)
+         VALUES (18, datetime('now'), 'migration_18_evidence_keeps_its_image');",
+                [],
+            )?;
+            tx.commit()?;
         }
     }
 

@@ -7,6 +7,7 @@
 //! - `reviews/`: Markdown review cards.
 //! - `manifest.json`: Structured package manifest (schema: `mereth.markdown-package`).
 
+use crate::db::annotations::validate_asset_relative_path;
 use crate::db::Database;
 use crate::export::destination::{PackageStaging, MANIFEST_FILE};
 use rusqlite::params;
@@ -73,9 +74,27 @@ pub fn export_markdown_package(
         if !evidence_blocks.is_empty() {
             content.push_str("\n\n## Attached Evidence\n\n");
             for block in evidence_blocks {
+                let picture = app_dir.join(&block.image_path);
+                let has_picture = !block.image_path.is_empty()
+                    && validate_asset_relative_path(&block.image_path).is_ok()
+                    && picture.is_file();
+                if has_picture {
+                    let rel_path = format!("assets/evidence_{}.png", block.id);
+                    package.copy(&picture, &rel_path)?;
+                    content.push_str(&format!("![Area excerpt](../{rel_path})\n\n"));
+                    asset_entries.push(ManifestEntry {
+                        id: block.id.clone(),
+                        path: rel_path,
+                        kind: "asset".to_string(),
+                        provenance: None,
+                    });
+                }
+                if !has_picture || !block.quote.is_empty() {
+                    content.push_str(&format!("> {}\n\n", block.quote));
+                }
                 content.push_str(&format!(
-                    "> {}\n\n— Page {} ({})\n\n",
-                    block.quote, block.page_label, block.document_title
+                    "— Page {} ({})\n\n",
+                    block.page_label, block.document_title
                 ));
                 if !block.user_comment.is_empty() {
                     content.push_str(&format!("**Comment:** {}\n\n", block.user_comment));

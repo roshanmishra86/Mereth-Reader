@@ -486,9 +486,12 @@ impl Database {
     pub fn purge_annotation(&self, app_dir: &Path, id: &str) -> Result<(), String> {
         let files = self
             .get_annotation_assets(id)?
-            .iter()
-            .map(|asset| asset_full_path(app_dir, &asset.relative_path))
-            .collect::<Result<Vec<_>, _>>()?;
+            .into_iter()
+            .map(|asset| {
+                let full = asset_full_path(app_dir, &asset.relative_path)?;
+                Ok((asset.relative_path, full))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         {
             let mut conn = self.conn.lock().unwrap();
             let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -507,8 +510,12 @@ impl Database {
         }
         // The purge has committed; a file that cannot be removed now is an
         // orphan for startup reconciliation, not a failed purge.
-        for file in files {
-            let _ = fs::remove_file(file);
+        // A bitmap an excerpt still shows is kept.
+        let kept = self.evidence_image_paths()?;
+        for (relative_path, full) in files {
+            if !kept.iter().any(|(_, path)| *path == relative_path) {
+                let _ = fs::remove_file(full);
+            }
         }
         Ok(())
     }
@@ -659,7 +666,10 @@ impl Database {
         let known_paths: std::collections::HashSet<String> = {
             let conn = self.conn.lock().unwrap();
             let mut stmt = conn
-                .prepare("SELECT relative_path FROM annotation_assets")
+                .prepare(
+                    "SELECT relative_path FROM annotation_assets
+                     UNION SELECT image_path FROM evidence_blocks WHERE image_path <> ''",
+                )
                 .map_err(|e| e.to_string())?;
             let paths = stmt
                 .query_map([], |row| row.get::<_, String>(0))
@@ -881,8 +891,15 @@ impl Database {
             )
             .map_err(|_| format!("Annotation asset not found: {id}"))?;
 
+        let excerpt_uses_it: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM evidence_blocks WHERE image_path = ?1)",
+                params![relative_path],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
         let full = asset_full_path(app_dir, &relative_path)?;
-        if full.exists() {
+        if !excerpt_uses_it && full.exists() {
             fs::remove_file(&full).map_err(|e| format!("Failed to remove asset file: {e}"))?;
         }
         let changed = conn

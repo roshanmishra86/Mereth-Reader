@@ -34,6 +34,9 @@ pub struct JsonBackupArchive {
     pub assets: Vec<AnnotationAsset>,
     #[serde(default)]
     pub asset_files: HashMap<String, String>,
+    /// Evidence block id to the `asset_files` path of its picture.
+    #[serde(default)]
+    pub evidence_images: HashMap<String, String>,
     #[serde(default)]
     pub evidence_blocks: Vec<EvidenceBlock>,
     pub notes: Vec<Note>,
@@ -425,6 +428,20 @@ pub fn create_json_backup(
             .map_err(|e| format!("Failed to read backup asset {}: {e}", asset.id))?;
         asset_files.insert(asset.relative_path.clone(), hex::encode(bytes));
     }
+    // An excerpt's picture can outlive the asset row that created it.
+    let mut evidence_images = HashMap::new();
+    for (block_id, relative_path) in db.evidence_image_paths()? {
+        validate_asset_relative_path(&relative_path)?;
+        if !asset_files.contains_key(&relative_path) {
+            match fs::read(app_dir.join(&relative_path)) {
+                Ok(bytes) => asset_files.insert(relative_path.clone(), hex::encode(bytes)),
+                // A picture already lost must not block every later backup.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(format!("Failed to read excerpt image {block_id}: {e}")),
+            };
+        }
+        evidence_images.insert(block_id, relative_path);
+    }
 
     let now_ts = {
         let now = std::time::SystemTime::now();
@@ -444,6 +461,7 @@ pub fn create_json_backup(
         annotations,
         assets,
         asset_files,
+        evidence_images,
         evidence_blocks,
         notes,
         note_revisions,

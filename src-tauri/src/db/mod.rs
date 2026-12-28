@@ -2200,7 +2200,7 @@ mod tests {
             let rows: i64 = conn
                 .query_row("SELECT count(*) FROM migration_metadata", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(rows, 17);
+            assert_eq!(rows, 18);
         }
     }
 
@@ -2301,7 +2301,7 @@ mod tests {
             let rows: i64 = conn
                 .query_row("SELECT count(*) FROM migration_metadata", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(rows, 17);
+            assert_eq!(rows, 18);
             drop(conn);
             // Pre-existing data survived the forward migration.
             let doc = db
