@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { effectiveRotation } from '../utils/viewModeUtils';
 import { resolvePdfDestination, resolvePdfUrl, type ResolvedPdfLinkTarget } from '../utils/pdfLinks';
 
 type LinkItem = { id: string; rect: [number, number, number, number]; target: ResolvedPdfLinkTarget; label: string };
@@ -10,7 +11,7 @@ export function PdfLinkLayer({ doc, pageNumber, scale, rotation, onNavigate, onE
     try {
     const page = await doc.getPage(pageNumber);
     const annotations = await page.getAnnotations({ intent: 'display' });
-    const viewport = page.getViewport({ scale, rotation });
+    const viewport = page.getViewport({ scale, rotation: effectiveRotation(page.rotate, rotation) });
     const mapPoint = (x: number, y: number): [number, number] => {
       const [a,b,c,d,e,f] = viewport.transform;
       return [a*x+c*y+e, b*x+d*y+f];

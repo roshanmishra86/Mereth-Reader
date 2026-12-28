@@ -20,6 +20,7 @@
  */
 
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { effectiveRotation } from './viewModeUtils';
 import { invoke } from '@tauri-apps/api/core';
 import { PageTextContent, OutlineItem, PDFTextItem } from './pdfUtils';
 import { prioritizePageWindow } from './jobQueue';
@@ -154,6 +155,7 @@ export interface LoadedPdfInfo {
 export interface PdfPageBaseSize {
   width: number;
   height: number;
+  rotate?: number;
 }
 
 interface CachedPdfEntry {
@@ -332,7 +334,7 @@ export async function getPdfPageBaseSize(
   try {
     const page = await doc.getPage(pageNumber);
     const viewport = page.getViewport({ scale: 1 });
-    const size = { width: viewport.width, height: viewport.height };
+    const size = { width: viewport.width, height: viewport.height, rotate: page.rotate };
     entry?.pageSizeCache.set(pageNumber, size);
     return size;
   } catch {
@@ -603,7 +605,7 @@ async function cancelAndAwaitCanvasRender(canvas: HTMLCanvasElement): Promise<vo
 }
 
 export type RenderPageResult =
-  | { bitmap: 'rendered'; textLayer: 'rendered' | 'failed' | 'cancelled' | 'not_requested'; dimensions: { width: number; height: number }; errorCategory?: 'text_layer' }
+  | { bitmap: 'rendered'; textLayer: 'rendered' | 'failed' | 'cancelled' | 'not_requested'; dimensions: { width: number; height: number; rotate?: number }; errorCategory?: 'text_layer' }
   | { bitmap: 'failed'; textLayer: 'not_started'; dimensions: null; errorCategory: 'bitmap'; message: string }
   | { bitmap: 'cancelled'; textLayer: 'not_started' | 'cancelled'; dimensions: null; errorCategory: 'cancelled' };
 
@@ -618,7 +620,7 @@ export interface RenderPageParams {
   /** When provided, a selectable transparent text layer is rendered into it. */
   textLayerContainer?: HTMLElement;
   /** Invoked as soon as the canvas bitmap render finishes, unblocking first-pixel paint before text layer mounts. */
-  onBitmapRendered?: (dimensions: { width: number; height: number }) => void;
+  onBitmapRendered?: (dimensions: { width: number; height: number; rotate: number }) => void;
   /** Visible target that will retain a second copy during the staging swap. */
   swapTarget?: HTMLCanvasElement;
   /** Multiplier applied after normal density calculation under pressure. */
@@ -649,7 +651,8 @@ export async function renderPdfPageToCanvas(
 
   try {
     const page = await pdfDoc.getPage(pageNumber);
-    const viewport = page.getViewport({ scale, rotation });
+    // pdf.js takes `rotation` as the total, so the page's own must be included.
+    const viewport = page.getViewport({ scale, rotation: effectiveRotation(page.rotate, rotation) });
 
     const outputScale = calculateOutputScale(viewport.width, viewport.height) * densityMultiplier;
 
@@ -701,7 +704,7 @@ export async function renderPdfPageToCanvas(
     }
 
     if (onBitmapRendered) {
-      onBitmapRendered({ width: viewport.width, height: viewport.height });
+      onBitmapRendered({ width: viewport.width, height: viewport.height, rotate: page.rotate });
     }
 
     let textLayerStatus: 'rendered' | 'failed' | 'cancelled' | 'not_requested' = 'not_requested';
@@ -729,7 +732,7 @@ export async function renderPdfPageToCanvas(
     return {
       bitmap: 'rendered',
       textLayer: textLayerStatus,
-      dimensions: { width: viewport.width, height: viewport.height },
+      dimensions: { width: viewport.width, height: viewport.height, rotate: page.rotate },
       ...(textLayerStatus === 'failed' ? { errorCategory: 'text_layer' as const } : {}),
     };
   } catch (err) {

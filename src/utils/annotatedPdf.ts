@@ -4,7 +4,7 @@
  */
 import { PDFDocument, PDFHexString, PDFString, type PDFContext, type PDFPage, type PDFRef } from 'pdf-lib';
 import { paletteColorFor, type AnnotationRecord, type PaletteEntry } from './annotationTypes';
-import type { NormalizedGeometry } from './annotationAnchor';
+import { storedPageRects, type NormalizedGeometry } from './annotationAnchor';
 
 export interface AnnotatedPdf {
   bytes: Uint8Array;
@@ -22,16 +22,34 @@ function toBox(page: PDFPage, rect: NormalizedGeometry): Box {
   return [left, top - crop.height * rect.height, left + crop.width * rect.width, top];
 }
 
+const pageRotation = (page: PDFPage) => ((page.getRotation().angle % 360) + 360) % 360;
+
+/**
+ * A box's corners as the displayed page reads them: top-left, top-right,
+ * bottom-left, bottom-right.
+ */
+function corners([left, bottom, right, top]: Box, rotate: number): number[] {
+  const [tl, tr, br, bl] = [[left, top], [right, top], [right, bottom], [left, bottom]];
+  const turned = [tl, tr, br, bl];
+  const first = (4 - rotate / 90) % 4;
+  const at = (i: number) => turned[(first + i) % 4];
+  return [at(0), at(1), at(3), at(2)].flat();
+}
+
 function rgbOf(hex: string): [number, number, number] {
   const value = parseInt(hex.replace('#', ''), 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((part) => part / 255) as [number, number, number];
 }
 
 // Some readers draw nothing without an appearance stream.
-function appearance(context: PDFContext, subtype: string, bounds: Box, boxes: Box[], color: number[]): PDFRef {
+function appearance(context: PDFContext, subtype: string, bounds: Box, boxes: Box[], color: number[], rotate: number): PDFRef {
   const rgb = color.map((part) => part.toFixed(3)).join(' ');
-  const drawing = boxes.map(([left, bottom, right, top]) => {
-    if (subtype === 'Underline') return `${rgb} RG 1 w ${left} ${bottom} m ${right} ${bottom} l S`;
+  const drawing = boxes.map((box) => {
+    const [left, bottom, right, top] = box;
+    if (subtype === 'Underline') {
+      const [, , , , x1, y1, x2, y2] = corners(box, rotate);
+      return `${rgb} RG 1 w ${x1} ${y1} m ${x2} ${y2} l S`;
+    }
     if (subtype === 'Square') return `${rgb} RG 2 w ${left + 1} ${bottom + 1} ${right - left - 2} ${top - bottom - 2} re S`;
     return `${rgb} rg ${left} ${bottom} ${right - left} ${top - bottom} re f`;
   });
@@ -44,7 +62,8 @@ function appearance(context: PDFContext, subtype: string, bounds: Box, boxes: Bo
 }
 
 function embed(document: PDFDocument, page: PDFPage, annotation: AnnotationRecord, color: number[]): void {
-  const boxes = annotation.rects.map((rect) => toBox(page, rect));
+  const rotate = pageRotation(page);
+  const boxes = storedPageRects(annotation, rotate).map((rect) => toBox(page, rect));
   const subtype = annotation.annotation_type === 'area' ? 'Square'
     : annotation.annotation_type === 'underline' ? 'Underline'
       : annotation.annotation_type === 'comment' && !annotation.quote ? 'Text'
@@ -54,7 +73,13 @@ function embed(document: PDFDocument, page: PDFPage, annotation: AnnotationRecor
     Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3])),
   ];
   // A note is an icon pinned at the top-left of what it comments on.
-  if (subtype === 'Text') bounds = [boxes[0][0], boxes[0][3] - 20, boxes[0][0] + 20, boxes[0][3]];
+  if (subtype === 'Text') {
+    const [x, y] = corners(boxes[0], rotate);
+    // 20pt square inward from the corner that is top-left on screen.
+    const left = rotate === 180 || rotate === 270 ? x - 20 : x;
+    const bottom = rotate === 90 || rotate === 180 ? y : y - 20;
+    bounds = [left, bottom, left + 20, bottom + 20];
+  }
 
   const { context } = document;
   const dictionary = context.obj({
@@ -67,9 +92,9 @@ function embed(document: PDFDocument, page: PDFPage, annotation: AnnotationRecor
     C: color,
     F: 4, // print with the page
     ...(subtype === 'Highlight' || subtype === 'Underline'
-      ? { QuadPoints: boxes.flatMap(([left, bottom, right, top]) => [left, top, right, top, left, bottom, right, bottom]) }
+      ? { QuadPoints: boxes.flatMap((box) => corners(box, rotate)) }
       : {}),
-    ...(subtype === 'Text' ? {} : { AP: { N: appearance(context, subtype, bounds, boxes, color) } }),
+    ...(subtype === 'Text' ? {} : { AP: { N: appearance(context, subtype, bounds, boxes, color, rotate) } }),
   });
   page.node.addAnnot(context.register(dictionary));
 }
