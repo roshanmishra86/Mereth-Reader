@@ -96,11 +96,7 @@ fn restore_drill() {
     let mut check = |name, ok: bool, detail: String| {
         checks.push((name, if ok { Ok(()) } else { Err(detail) }));
     };
-    check(
-        "restore_completed",
-        outcome.is_ok(),
-        format!("{outcome:?}"),
-    );
+    check("restore_completed", outcome.is_ok(), format!("{outcome:?}"));
 
     let (before, after) = (table(&source, "note_links"), table(&restored, "note_links"));
     check(
@@ -120,7 +116,10 @@ fn restore_drill() {
         before == after
             && picture.as_deref().is_ok_and(|b| b == PNG)
             && excerpt.as_deref() == Ok(PNG),
-        format!("rows equal: {}, file: {picture:?}, excerpt: {excerpt:?}", before == after),
+        format!(
+            "rows equal: {}, file: {picture:?}, excerpt: {excerpt:?}",
+            before == after
+        ),
     );
 
     let mut wrong = Vec::new();
