@@ -25,7 +25,7 @@ use import::{
     compute_file_metadata, copy_to_managed_documents, ensure_external_pdf_source,
     validate_pdf_filepath_basic, validate_pdf_path_for_record, FileMetadata,
 };
-use launch::{route_launch_args, SingleInstanceRoute};
+use launch::{route_launch_args, route_launch_args_from, SingleInstanceRoute};
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
@@ -1646,8 +1646,8 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            let route = route_launch_args(&argv);
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let route = route_launch_args_from(&argv, std::path::Path::new(&cwd));
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();

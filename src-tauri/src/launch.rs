@@ -160,6 +160,12 @@ pub fn parse_deep_link(url_str: &str) -> Result<DeepLinkRoute, String> {
 }
 
 pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
+    // An empty base leaves relative paths relative to this process's directory.
+    route_launch_args_from(args, Path::new(""))
+}
+
+/// Like `route_launch_args`, resolving relative paths against the caller's directory.
+pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRoute {
     // OQ-18 single window rule: routing launch arguments (file path or mereth:// deep link)
     // to single instance window.
     let relevant_args = args.iter().skip(1);
@@ -168,6 +174,8 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
 
     for arg in relevant_args {
         let trimmed = arg.trim();
+        // `join` keeps an absolute argument unchanged.
+        let resolved = cwd.join(trimmed);
         if trimmed.to_lowercase().starts_with("mereth://") {
             match parse_deep_link(trimmed) {
                 Ok(deep_link) => {
@@ -184,7 +192,7 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
                 }
             }
         } else if trimmed.to_lowercase().ends_with(".pdf") {
-            let validation = normalize_and_validate_launch_path(trimmed);
+            let validation = normalize_and_validate_launch_path(&resolved.to_string_lossy());
             if validation.valid {
                 return SingleInstanceRoute {
                     is_single_instance: true,
@@ -196,7 +204,7 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
             }
             let reason = validation.error.unwrap_or_default();
             error.get_or_insert(format!("Could not open {trimmed}: {reason}"));
-        } else if !trimmed.starts_with('-') && Path::new(trimmed).is_file() {
+        } else if !trimmed.starts_with('-') && resolved.is_file() {
             error.get_or_insert(format!(
                 "Could not open {trimmed}: Only PDF files are supported."
             ));
@@ -359,5 +367,38 @@ mod tests {
         let link_wins = route(&["mereth-reader", text_path, "mereth://note/n1"]);
         assert!(link_wins.deep_link.is_some());
         assert!(link_wins.error.is_none());
+    }
+
+    #[test]
+    fn test_route_launch_args_resolves_relative_paths_against_cwd() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("relative paper.pdf");
+        std::fs::write(&file, b"%PDF-1.4").unwrap();
+        let expected = std::fs::canonicalize(&file)
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+
+        let route = |arg: &str| {
+            let args = vec!["mereth-reader".to_string(), arg.to_string()];
+            route_launch_args_from(&args, dir.path())
+        };
+
+        assert_eq!(
+            route("relative paper.pdf").target_document_path,
+            Some(expected.clone())
+        );
+        assert_eq!(
+            route(file.to_str().unwrap()).target_document_path,
+            Some(expected)
+        );
+        let missing = route("absent.pdf").error.unwrap();
+        assert!(missing.starts_with("Could not open absent.pdf:"));
+
+        std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+        assert!(route("notes.txt")
+            .error
+            .unwrap()
+            .contains("Only PDF files are supported"));
     }
 }
