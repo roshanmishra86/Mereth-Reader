@@ -1409,4 +1409,51 @@ mod backup_tests {
         );
         drop(writer);
     }
+
+    /// A profile written by a later app version, with that version's extra row
+    /// still only in the `-wal` file. The connection must stay open.
+    fn profile_from_a_newer_version() -> (TempDir, PathBuf, Connection) {
+        let app = tempdir().unwrap();
+        drop(Database::new(app.path()).unwrap());
+        let db_dir = app.path().join("db");
+        let conn = Connection::open(db_dir.join("mereth_reader.db")).unwrap();
+        conn.query_row("PRAGMA wal_autocheckpoint = 0", [], |_| Ok(()))
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO migration_metadata (version, applied_at, checksum)
+               VALUES (999, datetime('now'), 'from_the_future');",
+        )
+        .unwrap();
+        (app, db_dir, conn)
+    }
+
+    #[test]
+    fn a_newer_database_is_refused_and_left_untouched() {
+        let (_source, source_db_dir, writer) = profile_from_a_newer_version();
+        // Copy the files as a crash would leave them: no connection open on the
+        // copy, the newest data still in the WAL.
+        let app = tempdir().unwrap();
+        let db_dir = app.path().join("db");
+        fs::create_dir_all(&db_dir).unwrap();
+        for name in ["mereth_reader.db", "mereth_reader.db-wal"] {
+            fs::copy(source_db_dir.join(name), db_dir.join(name)).unwrap();
+        }
+        let read = |name: &str| fs::read(db_dir.join(name)).unwrap();
+        let (main, wal) = (read("mereth_reader.db"), read("mereth_reader.db-wal"));
+
+        let error = Database::new(app.path())
+            .err()
+            .expect("a newer database must not open");
+
+        assert!(error.contains("newer version"), "{error}");
+        assert!(read("mereth_reader.db") == main, "the database changed");
+        assert!(read("mereth_reader.db-wal") == wal, "the WAL changed");
+        let backups: Vec<_> = fs::read_dir(&db_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".bak"))
+            .collect();
+        assert!(backups.is_empty(), "{backups:?}");
+        drop(writer);
+    }
 }
