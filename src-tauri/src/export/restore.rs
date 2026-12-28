@@ -6,8 +6,9 @@
 use crate::db::annotations::validate_asset_relative_path;
 use crate::db::{CollectionRecord, Database};
 use crate::export::backup::{JsonBackupArchive, BACKUP_SCHEMA_VERSION, JSON_BACKUP_SCHEMA};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -402,6 +403,59 @@ fn restore_collections(
         }
     }
     Ok(renames)
+}
+
+const NOTE_TEMPLATES_KEY: &str = "note_templates";
+/// Matches `MAX_HISTORY` in `templateStore.ts`.
+const TEMPLATE_HISTORY_LIMIT: usize = 10;
+
+/// Per template, the later-saved side wins and the other side's text joins its
+/// history (`templateStore.ts` owns the format). An unreadable side loses.
+fn merge_note_templates(local: &str, incoming: &str) -> String {
+    let Ok(Value::Object(incoming)) = serde_json::from_str(incoming) else {
+        return local.to_string();
+    };
+    let mut merged = match serde_json::from_str(local) {
+        Ok(Value::Object(local)) => local,
+        _ => return Value::Object(incoming).to_string(),
+    };
+    let saved_at = |entry: &Value| entry["savedAt"].as_str().unwrap_or_default().to_string();
+    for (kind, theirs) in incoming {
+        let Some(ours) = merged.get(&kind) else {
+            merged.insert(kind, theirs);
+            continue;
+        };
+        let (mut winner, loser) = if saved_at(&theirs) > saved_at(ours) {
+            (theirs, ours.clone())
+        } else {
+            (ours.clone(), theirs)
+        };
+        let mut history = winner["history"].as_array().cloned().unwrap_or_default();
+        let mut others = vec![loser.clone()];
+        others.extend(loser["history"].as_array().cloned().unwrap_or_default());
+        for mut old in others {
+            let known = old["body"] == winner["body"]
+                || history.iter().any(|entry| entry["body"] == old["body"]);
+            if let (false, Some(entry)) = (known, old.as_object_mut()) {
+                entry.remove("history");
+                history.push(old);
+            }
+        }
+        history.sort_by_key(|entry| std::cmp::Reverse(saved_at(entry)));
+        history.truncate(TEMPLATE_HISTORY_LIMIT);
+        // Version numbers label the history, so keep them distinct.
+        let version = winner["version"]
+            .as_i64()
+            .unwrap_or(0)
+            .max(history.len() as i64 + 1);
+        winner["version"] = Value::from(version);
+        for (index, entry) in history.iter_mut().enumerate() {
+            entry["version"] = Value::from(version - index as i64 - 1);
+        }
+        winner["history"] = Value::Array(history);
+        merged.insert(kind, winner);
+    }
+    Value::Object(merged).to_string()
 }
 
 /// Restores records from a JSON backup archive into the active database.
@@ -893,6 +947,25 @@ pub fn restore_from_backup(
 
     // 10. Restore Settings
     for (key, val) in &archive.settings {
+        // Templates are merged, so an old backup cannot undo newer edits.
+        let merged;
+        let val = if key == NOTE_TEMPLATES_KEY {
+            let local: Option<String> = tx
+                .query_row(
+                    "SELECT value FROM settings WHERE key = ?1",
+                    params![key],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| format!("Failed to read the current templates: {e}"))?;
+            merged = match local {
+                Some(local) => merge_note_templates(&local, val),
+                None => val.clone(),
+            };
+            &merged
+        } else {
+            val
+        };
         tx.execute(
             "INSERT INTO settings (key, value, updated_at)
        VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ','now'))

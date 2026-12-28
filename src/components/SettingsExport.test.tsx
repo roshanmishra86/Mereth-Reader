@@ -102,6 +102,33 @@ describe('Settings export flow (FR-14.6)', () => {
     expect(exportButton.disabled).toBe(false);
   });
 
+  it('keeps the chosen books through an overwrite confirmation', async () => {
+    mockNative({ '/out/pkg': { fingerprint: 'abc', preview: 'old package' } });
+    const native = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args: { path: string }) => {
+      if (command === 'db_get_documents') return [{ id: 'd1', title: 'First book' }, { id: 'd2', title: 'Second book' }];
+      if (command === 'db_list_notes') return [];
+      return native(command, args);
+    });
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    vi.mocked(open).mockResolvedValue('/out/pkg');
+    const props = { appearance: DEFAULT_APPEARANCE_PREFERENCES, palette: [], updates: { version: '0.0.0' } } as unknown as React.ComponentProps<typeof SettingsView>;
+    render(<SettingsView {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Export' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export...' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Choose books and notes/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Second book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }));
+    await screen.findByText('/out/pkg');
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    await screen.findByText('old package');
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }));
+    await screen.findByText('Export completed: /out/pkg');
+    expect(invoke.mock.calls.find(([command]) => command === 'db_export_markdown_package')![1]).toEqual({
+      destinationDir: '/out/pkg', approvedFingerprint: 'abc', selection: { documentIds: ['d1'], noteIds: [] },
+    });
+  });
+
   it('asks again when the renamed copy exists too, and shows late failures', async () => {
     mockNative(
       {

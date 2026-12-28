@@ -73,6 +73,9 @@ export function validateLaunchPathTS(inputPath: string): LaunchValidationResult 
   };
 }
 
+// Links are untrusted input. An ID is only ever a database key, never a path.
+const DEEP_LINK_ID = /^(?!\.+$)[A-Za-z0-9._:-]{1,128}$/;
+
 /**
  * Parses and validates deep links of the form `mereth://...` per PRD §14.2 & OQ-1.
  * Supported formats:
@@ -132,6 +135,9 @@ export function parseDeepLinkTS(urlStr: string): DeepLinkParseResult {
       error: `Missing ID for deep link target '${kind}'`,
     };
   }
+  if (pathSegments.length > 2 || !DEEP_LINK_ID.test(id)) {
+    return { valid: false, route: null, error: 'Invalid ID in deep link' };
+  }
   let page: number | null = null;
   let annotationId: string | null = null;
 
@@ -146,6 +152,9 @@ export function parseDeepLinkTS(urlStr: string): DeepLinkParseResult {
     }
     const annotParam = params.get('annotation') ?? params.get('annotation_id');
     if (annotParam) {
+      if (!DEEP_LINK_ID.test(annotParam)) {
+        return { valid: false, route: null, error: 'Invalid annotation ID in deep link' };
+      }
       annotationId = annotParam;
     }
   }
