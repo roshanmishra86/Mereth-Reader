@@ -209,8 +209,7 @@ mod tests {
         db.add_note(&scratch).unwrap();
         let export_dir2 = tmp.path().join("exported_markdown_2");
         let manifest2 =
-            export_markdown_package(&db, tmp.path(), &export_dir2.to_string_lossy(), None)
-                .unwrap();
+            export_markdown_package(&db, tmp.path(), &export_dir2.to_string_lossy(), None).unwrap();
         assert_eq!(manifest2.notes.len(), 1);
         assert!(!export_dir2.join("notes/scratch-1.md").exists());
     }

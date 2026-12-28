@@ -172,8 +172,6 @@ pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRout
     // Kept while scanning: a later valid argument still wins over an earlier bad one.
     let mut error: Option<String> = None;
 
-    let mut first_error: Option<String> = None;
-
     for arg in relevant_args {
         let trimmed = arg.trim();
         // `join` keeps an absolute argument unchanged.
@@ -203,12 +201,6 @@ pub fn route_launch_args_from(args: &[String], cwd: &Path) -> SingleInstanceRout
                     focus_existing_window: true,
                     error: None,
                 };
-            } else if first_error.is_none() {
-                first_error = Some(format!(
-                    "Could not open '{}': {}",
-                    trimmed,
-                    validation.error.unwrap_or_else(|| "Invalid PDF path".into())
-                ));
             }
             let reason = validation.error.unwrap_or_default();
             error.get_or_insert(format!("Could not open {trimmed}: {reason}"));

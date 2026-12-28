@@ -14,7 +14,6 @@ use crate::db::versions::DocumentVersion;
 use crate::db::{Database, Document};
 use crate::export::destination::write_file;
 use crate::export::markdown::record_export;
-use crate::export::write_file_atomic;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
