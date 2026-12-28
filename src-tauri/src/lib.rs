@@ -1801,6 +1801,21 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_database_is_reported_and_left_untouched() {
+        // `db_init` hands this error to the UI; it must be an `Err`, not a
+        // panic, and must leave the file as it was for recovery.
+        let app_dir = tempdir().unwrap();
+        let db_dir = app_dir.path().join("db");
+        fs::create_dir_all(&db_dir).unwrap();
+        let db_path = db_dir.join("mereth_reader.db");
+        let damaged = [b'x'; 4096];
+        fs::write(&db_path, damaged).unwrap();
+
+        assert!(Database::new(app_dir.path()).is_err());
+        assert_eq!(fs::read(&db_path).unwrap(), damaged);
+    }
+
+    #[test]
     fn managed_import_removes_its_copy_when_registration_fails() {
         let app_dir = tempdir().unwrap();
         let source_dir = tempdir().unwrap();
