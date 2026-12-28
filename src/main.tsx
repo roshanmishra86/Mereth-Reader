@@ -1872,6 +1872,8 @@ export function App() {
         {destination === "knowledge" && (
           <NotesView
             initialSelectedNoteId={selectedNoteId}
+            documents={[...documents, ...removedDocuments]}
+            palette={palette}
             onNavigateToSource={handleNavigateToSource}
             onNavigateToAnnotation={(annotation, noteId) => jumpToSource({
               documentId: annotation.document_id,

@@ -5,6 +5,9 @@ import type { EvidenceBlockRecord } from '../utils/evidenceTypes';
 import { AutosaveCoordinator, diffNoteRevisions, registerPendingSaveHandler, getRecoverableDraft } from '../utils/noteRevisions';
 import type { AnnotationRecord } from '../utils/annotationTypes';
 import { EvidenceBlockCard } from './EvidenceBlockCard';
+import { ConfirmDialog } from './ConfirmDialog';
+import type { PaletteEntry } from '../utils/annotationTypes';
+import type { DocumentRecord } from '../utils/pdfImport';
 import type { BacklinkRecord } from '../utils/noteLinks';
 import { extractWikiLinks, formatWikiLink, syncNoteLinks } from '../utils/noteLinks';
 import { BacklinksPanel } from './BacklinksPanel';
@@ -56,6 +59,9 @@ export interface NoteEditorProps {
   note: NoteRecord;
   revisions: NoteRevisionRecord[];
   evidenceBlocks?: EvidenceBlockRecord[];
+  /** Library books, for the title and author on evidence cards. */
+  documents?: DocumentRecord[];
+  palette?: PaletteEntry[];
   backlinks?: BacklinkRecord[];
   onSave: (id: string, title: string, bodyMarkdown: string) => Promise<void>;
   onPromoteScratch?: (id: string, targetType: 'concept' | 'source') => Promise<void>;
@@ -77,7 +83,7 @@ export interface NoteEditorProps {
   linkableNotes?: NoteRecord[];
   linkableAnnotations?: AnnotationRecord[];
   onOpenAnnotation?: (annotation: AnnotationRecord) => void;
-  /** When hosted inside NotesView, avoid duplicating actions/panels already in the workspace header & right inspector. */
+  /** When hosted inside NotesView, avoid duplicating actions and backlinks already in the workspace header & right inspector. */
   inKnowledgeWorkspace?: boolean;
 }
 
@@ -92,6 +98,8 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
   note,
   revisions,
   evidenceBlocks = [],
+  documents = [],
+  palette,
   backlinks = [],
   onSave,
   onPromoteScratch,
@@ -130,6 +138,7 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
   const [promptCount, setPromptCount] = useState(0);
 
   const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [pendingEvidenceDelete, setPendingEvidenceDelete] = useState<string | null>(null);
   const [selectedTextForSplit, setSelectedTextForSplit] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -741,48 +750,67 @@ export const NoteEditor = React.forwardRef<NoteEditorHandle, NoteEditorProps>(({
       )}
       <div className="note-word-count"><span>{bodyMarkdown.length.toLocaleString()} characters</span><span>{wordCount.toLocaleString()} words</span></div>
 
-      {/* Evidence & Backlinks: shown inline only when NoteEditor is standalone (NotesView hosts them in the right inspector) */}
+      {/* Evidence sits below the prose as its own cards (FR-10.3). */}
+      <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+          <strong style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Attached Evidence & Source Excerpts ({evidenceBlocks.length})
+          </strong>
+        </div>
+
+        {evidenceBlocks.length === 0 ? (
+          <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '8px 0' }}>
+            No evidence blocks attached yet. Use &ldquo;Add to note&rdquo; on annotations or selections in the reader.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {evidenceBlocks.map((block, index) => {
+              const source = documents.find((doc) => doc.id === block.document_id);
+              return (
+              <EvidenceBlockCard
+                key={block.id}
+                block={block}
+                documentTitle={source?.title}
+                documentAuthor={source?.author ?? undefined}
+                palette={palette}
+                canMoveUp={index > 0}
+                canMoveDown={index < evidenceBlocks.length - 1}
+                onMoveUp={() => handleMoveBlock(index, 'up')}
+                onMoveDown={() => handleMoveBlock(index, 'down')}
+                onDelete={() => setPendingEvidenceDelete(block.id)}
+                onUpdateComment={(comment) => onUpdateEvidenceComment && void onUpdateEvidenceComment(block.id, comment)}
+                onNavigateToSource={(b) => onNavigateToSource && onNavigateToSource(b)}
+                onRemember={(b) => onRememberEvidence && onRememberEvidence(b)}
+              />
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* NotesView hosts backlinks in its right inspector. */}
       {!inKnowledgeWorkspace && (
-        <>
-          <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <strong style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Attached Evidence & Source Excerpts ({evidenceBlocks.length})
-              </strong>
-            </div>
-
-            {evidenceBlocks.length === 0 ? (
-              <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '8px 0' }}>
-                No evidence blocks attached yet. Use &ldquo;Add to note&rdquo; on annotations or selections in the reader.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {evidenceBlocks.map((block, index) => (
-                  <EvidenceBlockCard
-                    key={block.id}
-                    block={block}
-                    canMoveUp={index > 0}
-                    canMoveDown={index < evidenceBlocks.length - 1}
-                    onMoveUp={() => handleMoveBlock(index, 'up')}
-                    onMoveDown={() => handleMoveBlock(index, 'down')}
-                    onDelete={() => onDeleteEvidence && void onDeleteEvidence(block.id)}
-                    onUpdateComment={(comment) => onUpdateEvidenceComment && void onUpdateEvidenceComment(block.id, comment)}
-                    onNavigateToSource={(b) => onNavigateToSource && onNavigateToSource(b)}
-                    onRemember={(b) => onRememberEvidence && onRememberEvidence(b)}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
-            <BacklinksPanel
-              backlinks={backlinks}
-              onOpenNote={(noteId) => onOpenNote && onOpenNote(noteId)}
-            />
-          </section>
-        </>
+        <section style={{ marginTop: '20px', paddingTop: '16px', borderTop: '2px solid var(--color-divider-soft)' }}>
+          <BacklinksPanel
+            backlinks={backlinks}
+            onOpenNote={(noteId) => onOpenNote && onOpenNote(noteId)}
+          />
+        </section>
       )}
+
+      <ConfirmDialog
+        isOpen={pendingEvidenceDelete !== null}
+        eyebrow="Evidence"
+        title="Remove this evidence from the note?"
+        description="The annotation stays in the document. The comment written on this card is removed with it."
+        confirmLabel="Remove from note"
+        onCancel={() => setPendingEvidenceDelete(null)}
+        onConfirm={() => {
+          const id = pendingEvidenceDelete;
+          setPendingEvidenceDelete(null);
+          if (id && onDeleteEvidence) void onDeleteEvidence(id);
+        }}
+      />
 
       {/* Split Note Modal (FR-10.6) */}
       <SplitNoteModal
