@@ -1,0 +1,68 @@
+/* Self-hosted Archivo (U1) — no network origin; latin subset, weights 400/600/800. */
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/archivo-400.woff2") format("woff2"); }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/archivo-600.woff2") format("woff2"); }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/archivo-800.woff2") format("woff2"); }
+
+/* Design tokens (U2) — ported from the Modernist design-system sheet and DESIGN.md.
+   Retune the theme here only; component rules below must consume these variables. */
+:root {
+  --color-bg: #f3f2f2;
+  --color-surface: #eae9e9;
+  --color-surface-active: #d7d3d3;
+  --color-text: #201e1d;
+  --color-text-muted: #605d5d;
+  --color-text-soft: #444141;
+  --color-divider: rgba(32, 30, 29, 0.40);
+  --color-divider-soft: rgba(32, 30, 29, 0.25);
+  --color-accent: #ec3013;
+  --color-accent-pressed: #dd2b0f;
+  --color-accent-700: #ae1800;
+  --color-accent-tint: #fff2ef;
+
+  --color-neutral-100: #f8f4f4;
+  --color-neutral-200: #eae7e7;
+  --color-neutral-300: #d7d3d3;
+  --color-neutral-400: #bab6b6;
+  --color-neutral-500: #9b9797;
+  --color-neutral-600: #7d7979;
+  --color-neutral-700: #605d5d;
+  --color-neutral-800: #444141;
+  --color-neutral-900: #2d2b2b;
+
+  /* Semantic annotation defaults — labels always accompany these colours. */
+  --annotation-claim: #d9bd3a;
+  --annotation-evidence: #8fb583;
+  --annotation-question: #7ea3c6;
+  --annotation-disagree: var(--color-accent);
+  --annotation-support: var(--color-neutral-500);
+
+  --font-body: "Archivo", Arial, sans-serif;
+  --font-heading: "Archivo", Arial, sans-serif;
+  --font-heading-weight: 800;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-xxl: 32px;
+
+  --radius-none: 0px;
+
+  /* Elevation vocabulary (DESIGN.md) — PDF sheet, transient UI, dialog only. */
+  --shadow-sheet: 0 3px 10px rgba(45, 43, 43, 0.16);
+  --shadow-transient: 0 6px 18px rgba(45, 43, 43, 0.20);
+  --shadow-dialog: 0 12px 32px rgba(45, 43, 43, 0.22);
+}
+
+:root { font-family: var(--font-body); color: var(--color-text); background: var(--color-neutral-300); font-synthesis: none; }
+* { box-sizing: border-box; } body { margin: 0; min-width: 320px; } button, input, textarea { font: inherit; } button { color: inherit; } button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.glyph { display: inline-flex; align-items: center; justify-content: center; min-width: 1em; font-family: Arial, sans-serif; font-size: 1.15em; line-height: 1; }
+.app { display: grid; grid-template-columns: 66px minmax(0, 1fr); grid-template-rows: 34px minmax(0, 1fr) 24px; height: 100vh; min-height: 640px; background: var(--color-bg); overflow: hidden; }
+.titlebar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px; background: var(--color-surface); border-bottom: 1px solid var(--color-divider); font-size: 11px; -webkit-user-select: none; user-select: none; }
+.app-mark { width: 12px; height: 12px; background: var(--color-accent); flex: none; }.titlebar strong { font-size: 11px; letter-spacing: .07em; }.titlebar-document { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); }.offline-status { margin-left: auto; white-space: nowrap; color: var(--color-text-muted); }
+.rail { grid-row: 2; display: flex; flex-direction: column; padding: 6px 0; background: var(--color-surface); border-right: 2px solid var(--color-divider); }.rail-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 55px; padding: 8px 2px; border: 0; border-left: 3px solid transparent; background: transparent; cursor: pointer; font-size: 9.5px; }.rail-item:hover { background: var(--color-divider-soft); }.rail-item.active { border-left-color: var(--color-accent); background: var(--color-bg); }.rail-item em { position: absolute; top: 5px; right: 8px; background: var(--color-accent); color: #fff; padding: 0 4px; font-size: 9px; font-style: normal; font-weight: 800; }.rail-bottom { margin-top: auto; }
+.workspace { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; } .app > footer { grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; gap: 11px; padding: 0 11px; border-top: 1px solid var(--color-divider); background: var(--color-surface); color: var(--color-text-muted); font-size: 10px; } .app > footer > span { width: 1px; height: 11px; background: var(--color-neutral-400); }
+.reader-toolbar { flex: none; min-height: 43px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 2px solid var(--color-divider); }.outline-button, .wide-action { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--color-divider); background: transparent; cursor: pointer; font-size: 11px; font-weight: 700; text-align: left; }.outline-button:hover, .wide-action:hover { background: var(--color-surface); }.outline-button.active { border-color: var(--color-accent); background: var(--color-accent-tint); color: var(--color-accent-700); }.toolbar-rule { width: 1px; height: 20px; background: var(--color-divider); }.page-control { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }.page-control input { width: 3.1rem; padding: 3px 4px; text-align: center; background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: 0; color: inherit; font-variant-numeric: tabular-nums; }.page-control small { color: var(--color-text-muted); }.search-control { display: flex; align-items: center; gap: 5px; width: 220px; padding: 3px 6px; border: 1px solid var(--color-divider); background: var(--color-surface); }.search-control input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font-size: 11px; }.search-control b { padding: 0 4px; background: var(--color-neutral-300); white-space: nowrap; font-size: 10px; }.toolbar-spacer { flex: 1; }
+.reader-layout { flex: 1; min-height: 0; display: flex; }.pane-resizer { width: 5px; cursor: col-resize; background: transparent; z-index: 10; flex: none; transition: background 0.15s ease; user-select: none; }.pane-resizer:hover, .pane-resizer.dragging { background: var(--color-accent); }.outline-pane { flex: none; width: 196px; display: flex; flex-direction: column; background: var(--color-surface); border-right: 1px solid var(--color-divider); }.pane-tabs { display: flex; min-height: 32px; border-bottom: 1px solid var(--color-divider); }.pane-tabs > b, .pane-tabs > span, .pane-tab { flex: 1; display: flex; justify-content: center; align-items: center; gap: 5px; padding: 7px 5px; border: 0; border-right: 1px solid var(--color-divider); background: transparent; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }.pane-tab { cursor: pointer; }.pane-tab:hover { background: var(--color-neutral-300); }.pane-tab.active { color: var(--color-accent-700); background: var(--color-bg); font-weight: 800; }.outline-pane nav { padding: 8px 0; }.outline-pane nav button { display: flex; justify-content: space-between; width: 100%; padding: 5px 10px; border: 0; background: transparent; cursor: pointer; text-align: left; font-size: 11.5px; }.outline-pane nav button:hover { background: var(--color-neutral-300); }.outline-pane nav .outline-active { border-left: 3px solid var(--color-accent); background: var(--color-bg); font-weight: 800; }.outline-pane small { color: var(--color-neutral-600); }.outline-note { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 10px; border-top: 1px solid var(--color-divider); color: var(--color-text-muted); font-size: 10px; }
+.eyebrow { margin: 0 0 7px; color: var(--color-accent-700); font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }.destination-rule { height: 2px; margin-bottom: 17px; background: var(--color-text); }.reading-indicator { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; margin: 0; padding: 4px 12px; border: 0; background: var(--color-divider); color: var(--color-bg); cursor: pointer; font-size: 10px; letter-spacing: .08em; }
