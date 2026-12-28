@@ -1,7 +1,7 @@
 /* Reader canvas: one virtualized scroll surface for single, continuous, and
    facing layouts. Pages are bare PDF surfaces at their own aspect ratio —
    the demo "paper sheet" chrome is gone. */
-.reader-scroll { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 48px; background: var(--color-text-muted); }
+.reader-scroll { position: relative; overflow-anchor: none; flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px 48px; background: var(--color-text-muted); }
 .reader-rows { position: relative; margin: 0 auto; }
 .reader-row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: flex-start; }
 .pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.42); --user-unit: 1; --total-scale-factor: calc(var(--scale-factor, 1) * var(--user-unit)); --scale-round-x: 1px; --scale-round-y: 1px; }

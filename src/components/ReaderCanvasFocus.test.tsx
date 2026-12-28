@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { FOCUS_EMPHASIS_MS, ReaderCanvas } from './ReaderCanvas';
+import { FOCUS_EMPHASIS_MS, FOCUS_SETTLE_MS, ReaderCanvas } from './ReaderCanvas';
 import type { AnnotationRecord } from '../utils/annotationTypes';
 
 const emphasized = vi.hoisted(() => ({ id: null as string | null }));
+const pages = vi.hoisted(() => new Map<number, (page: number, size: { width: number; height: number }) => void>());
 vi.mock('./PdfPageCanvas', () => ({
-  PdfPageCanvas: (props: { emphasizedAnnotationId?: string | null }) => {
+  PdfPageCanvas: (props: { pageNumber: number; emphasizedAnnotationId?: string | null; onRendered: (page: number, size: { width: number; height: number }) => void }) => {
     emphasized.id = props.emphasizedAnnotationId ?? null;
+    pages.set(props.pageNumber, props.onRendered);
     return null;
   },
 }));
@@ -51,5 +53,46 @@ describe('ReaderCanvas source focus (FR-10.2)', () => {
     expect(emphasized.id).toBe('ann-7');
     act(() => { vi.advanceTimersByTime(FOCUS_EMPHASIS_MS); });
     expect(emphasized.id).toBeNull();
+  });
+});
+
+const focusRequest = { documentId: 'd', annotationId: 'ann-7', nonce: 1 };
+
+async function scrollTo(el: HTMLElement, top: number) {
+  el.scrollTop = top;
+  fireEvent.scroll(el);
+  await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+}
+
+describe('programmatic scroll and the current page', () => {
+  it('keeps the jumped-to page until the user scrolls', async () => {
+    const onPageVisible = vi.fn();
+    const nearTop = { ...annotation, rects: [{ x: 0.1, y: 0.05, width: 0.4, height: 0.02 }] };
+    const view = render(<ReaderCanvas {...props} annotationsByPage={new Map([[7, [nearTop]]])} focusRequest={focusRequest} onPageVisible={onPageVisible} />);
+    const el = view.container.querySelector<HTMLElement>('.reader-scroll')!;
+    // Centring the annotation leaves the previous page at the top of the view.
+    await scrollTo(el, el.scrollTop);
+    expect(onPageVisible).not.toHaveBeenCalled();
+    await scrollTo(el, 0);
+    expect(onPageVisible).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('centring while the fit scale settles', () => {
+  it('re-centres at the new scale before the jump is consumed', () => {
+    vi.useFakeTimers();
+    const onFocusHandled = vi.fn();
+    const wide = { ...annotation, rects: [{ x: 0.8, y: 0.5, width: 0.1, height: 0.02 }] };
+    const focusProps = { ...props, focusRequest, onFocusHandled, annotationsByPage: new Map([[7, [wide]]]) };
+    const view = render(<ReaderCanvas {...focusProps} />);
+    const el = view.container.querySelector<HTMLElement>('.reader-scroll')!;
+    act(() => { pages.get(7)!(7, { width: 1000, height: 600 }); });
+    const before = { top: el.scrollTop, left: el.scrollLeft };
+    expect(onFocusHandled).not.toHaveBeenCalled();
+    view.rerender(<ReaderCanvas {...focusProps} scale={2} />);
+    expect(el.scrollTop).toBeGreaterThan(before.top);
+    expect(el.scrollLeft).toBeGreaterThan(before.left);
+    act(() => { vi.advanceTimersByTime(FOCUS_SETTLE_MS); });
+    expect(onFocusHandled).toHaveBeenCalledTimes(1);
   });
 });

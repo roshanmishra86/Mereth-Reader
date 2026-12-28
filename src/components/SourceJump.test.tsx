@@ -112,3 +112,22 @@ describe('following a source link (FR-10.2)', () => {
     expect(screen.queryByRole('button', { name: 'Back to note' })).toBeNull();
   });
 });
+
+describe('leaving the reader', () => {
+  it('ends Reading Only mode', async () => {
+    await followSourceFromNote();
+    const toggle = await screen.findByRole('button', { name: /reading only/i });
+    await act(async () => { fireEvent.click(toggle); });
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' }) ?? document.querySelector('.rail')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to note' })); });
+    expect(document.querySelector('.rail')).toBeTruthy();
+    expect(document.querySelector('main')?.classList.contains('reading-only')).toBe(false);
+  });
+});
+
+describe('title bar', () => {
+  it('shows the document title as it is', async () => {
+    await followSourceFromNote();
+    expect(document.querySelector('.titlebar-document')?.textContent).toBe('Deep Work');
+  });
+});

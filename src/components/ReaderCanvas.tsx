@@ -62,6 +62,9 @@ interface ReaderCanvasProps {
 /** How long a followed annotation stays emphasized. */
 export const FOCUS_EMPHASIS_MS = 2400;
 
+/** How long the layout must hold still before a jump counts as applied. */
+export const FOCUS_SETTLE_MS = 500;
+
 interface RowLayout {
   leftPage: number;
   rightPage?: number;
@@ -116,6 +119,13 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef(0);
+  // Offset left by the last programmatic scroll. While the view is still there,
+  // the current page is the one navigated to, not the one at the top.
+  const pinnedTopRef = useRef<number | null>(null);
+  const scrollToTop = useCallback((el: HTMLElement, top: number) => {
+    el.scrollTop = top;
+    pinnedTopRef.current = el.scrollTop; // as clamped by the browser
+  }, []);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [scrollTop, setScrollTop] = useState(0);
   const firstPaintReportedRef = useRef(false);
@@ -152,6 +162,11 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
   const onPageVisibleRef = useRef(onPageVisible);
   useEffect(() => {
     onPageVisibleRef.current = onPageVisible;
+  });
+
+  const onFocusHandledRef = useRef(onFocusHandled);
+  useEffect(() => {
+    onFocusHandledRef.current = onFocusHandled;
   });
 
   const onScrollPositionChangeRef = useRef(onScrollPositionChange);
@@ -250,6 +265,15 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
       setScrollTop(top);
       onScrollPositionChangeRef.current(top);
 
+      const pinned = pinnedTopRef.current;
+      if (pinned !== null) {
+        // Shrinking content can pull the offset back to the new end.
+        const end = el.scrollHeight - el.clientHeight;
+        if (Math.abs(top - pinned) <= 1 || (pinned > top && Math.abs(top - end) <= 1)) return;
+        pinnedTopRef.current = null;
+        onFocusHandledRef.current?.();
+      }
+
       if (rowLayouts.length > 0) {
         const win = calculateVirtualWindow(top, el.clientHeight, rowHeights, ROW_GAP_PX, 0, rowOffsets);
         const firstVisible = win.visibleIndices[0] ?? 0;
@@ -272,6 +296,12 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
 
   const lastHandledNavNonceRef = useRef<number | null>(null);
 
+  // Rows are centred in the widest one, so with mixed page sizes a page that
+  // fits can still sit partly outside the view.
+  const centerIfFits = (el: HTMLElement, rowWidth: number) => {
+    if (rowWidth <= el.clientWidth) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+  };
+
   // Maintain reading position anchor across zoom and rotation changes
   useEffect(() => {
     const hasPendingNav =
@@ -285,7 +315,8 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
       ) ?? rowLayouts[0];
     if (targetRow) {
       const nextTop = targetRow.top + anchorRef.current.percentDown * targetRow.height;
-      el.scrollTop = nextTop;
+      scrollToTop(el, nextTop);
+      centerIfFits(el, targetRow.width);
       setScrollTop(nextTop);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -304,7 +335,9 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     );
     const target = rowLayouts[rowIndex];
     if (target) {
-      el.scrollTo({ top: Math.max(0, target.top - 8) });
+      scrollToTop(el, Math.max(0, target.top - 8));
+      centerIfFits(el, target.width);
+      setScrollTop(el.scrollTop);
       anchorRef.current = { page: scrollToPageRequest.page, percentDown: 0 };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -324,7 +357,7 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     if (explicitNavRequestRef.current) return;
 
     if (initialScrollTop > 0) {
-      el.scrollTop = initialScrollTop;
+      scrollToTop(el, initialScrollTop);
       setScrollTop(initialScrollTop);
     } else if (mountPageRef.current > 1 && layoutMode !== 'single') {
       const rowIndex = findRowIndexForPage(
@@ -333,7 +366,7 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
       );
       const target = rowLayouts[rowIndex];
       if (target) {
-        el.scrollTop = Math.max(0, target.top - 8);
+        scrollToTop(el, Math.max(0, target.top - 8));
         setScrollTop(el.scrollTop);
       }
     }
@@ -347,8 +380,8 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
   }, [emphasizedId, focusRequest?.nonce]);
 
   // Source link: centre the annotation. Declared after the page-navigation and
-  // restore effects so it has the last word, and re-applied while the layout is
-  // still estimated, until the target page has been measured.
+  // restore effects so it has the last word, and re-applied while pages are
+  // still being measured and the fit scale follows the target page.
   useEffect(() => {
     const el = scrollRef.current;
     if (!focusRequest || !el || el.clientHeight <= 0) return;
@@ -374,13 +407,16 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
       pageLeft: (rows_?.offsetLeft ?? 0) + (maxRowWidth - row.width) / 2 + pageOffset,
       viewport: { width: el.clientWidth, height: el.clientHeight },
     });
-    el.scrollTop = position.top;
+    scrollToTop(el, position.top);
     el.scrollLeft = position.left;
     setScrollTop(position.top);
     anchorRef.current = { page: row.leftPage, percentDown: (position.top - row.top) / (row.height || 1) };
     explicitNavRequestRef.current = true;
     setEmphasizedId(found.id);
-    if (baseSizesRef.current.has(page)) onFocusHandled?.();
+    if (!baseSizesRef.current.has(page)) return;
+    // Consumed once the layout stops changing; any change restarts the wait.
+    const settled = window.setTimeout(() => onFocusHandledRef.current?.(), FOCUS_SETTLE_MS);
+    return () => window.clearTimeout(settled);
   }, [focusRequest?.nonce, rowLayouts, annotationsByPage, viewportSize]);
 
   // Measure each rendered page, converted back to its natural size at scale 1
