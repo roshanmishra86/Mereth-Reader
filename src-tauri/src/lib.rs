@@ -1113,11 +1113,12 @@ fn db_add_evidence_block(
 #[tauri::command]
 fn db_capture_annotation_to_source_note(
     block: EvidenceBlock,
+    note_body: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CaptureToSourceNoteResult, String> {
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.capture_annotation_to_source_note(&block)
+    db.capture_annotation_to_source_note(&block, note_body.as_deref())
 }
 
 #[tauri::command]
@@ -1437,6 +1438,7 @@ fn db_export_markdown_package(
     app_handle: tauri::AppHandle,
     destination_dir: String,
     approved_fingerprint: Option<String>,
+    selection: Option<export::markdown::ExportSelection>,
     state: State<'_, AppState>,
     cancel: State<'_, ExportCancel>,
 ) -> Result<export::markdown::MarkdownPackageManifest, String> {
@@ -1446,11 +1448,12 @@ fn db_export_markdown_package(
         .map_err(|e| e.to_string())?;
     let db = export_database(&state)?;
     with_export_control(&app_handle, &cancel, |control| {
-        export::markdown::export_markdown_package_with(
+        export::markdown::export_markdown_selection_with(
             &db,
             &app_dir,
             &destination_dir,
             approved_fingerprint.as_deref(),
+            &selection.unwrap_or_default(),
             control,
         )
     })

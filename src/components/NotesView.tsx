@@ -27,6 +27,7 @@ import type { BacklinkRecord, NoteLinkRecord } from '../utils/noteLinks';
 import { formatWikiLink, getForwardLinks, getNoteBacklinks, syncNoteLinks } from '../utils/noteLinks';
 import type { SplitNoteResult } from '../utils/noteSplit';
 import { getDefaultTemplate, renderTemplate } from '../utils/noteTemplates';
+import { conceptNoteBody, loadTemplates, sourceNoteBody } from '../utils/templateStore';
 import { PromptEditorModal } from './PromptEditorModal';
 import { ConfirmPurgeDialog } from './ConfirmPurgeDialog';
 import { NoteEditor, NoteEditorHandle } from './NoteEditor';
@@ -211,22 +212,16 @@ export const NotesView: React.FC<NotesViewProps> = ({
   }, [filteredNotes, activeNoteId]);
 
   const handleCreateNote = async (type: NoteType) => {
-    const templateBody = getDefaultTemplate(type);
-    const renderedBody = renderTemplate(templateBody, {
-      title: type === 'concept' ? 'New Concept Claim' : type === 'source' ? 'Source Note' : 'Quick Scratchpad',
-      tags_json: [],
-      citation_formatted: 'Source document',
-      mereth_document_url: '',
-      evidence_blocks: '',
-    });
-
-    const newNote = createDefaultNoteRecord({
-      note_type: type,
-      title: type === 'concept' ? 'New Concept Claim' : type === 'source' ? 'Source Note' : 'Quick Scratchpad',
-      body_markdown: renderedBody,
-    });
+    const title = type === 'concept' ? 'New Concept Claim' : type === 'source' ? 'Source Note' : 'Quick Scratchpad';
 
     try {
+      const renderedBody = type === 'scratch'
+        ? renderTemplate(getDefaultTemplate(type), { title })
+        : type === 'concept'
+          ? conceptNoteBody(await loadTemplates(), title)
+          : sourceNoteBody(await loadTemplates(), { id: '', title });
+      const newNote = createDefaultNoteRecord({ note_type: type, title, body_markdown: renderedBody });
+
       const created = await createNote(newNote);
       setNotes((prev) => [created, ...prev]);
       setLinkableNotes((prev) => [created, ...prev]);

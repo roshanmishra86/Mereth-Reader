@@ -2,6 +2,7 @@ import type { AnnotationRecord } from './annotationTypes';
 import type { EvidenceBlockRecord } from './evidenceTypes';
 import type { NoteRecord } from './notesTypes';
 import type { ReviewPromptRecord } from './promptTypes';
+import { renderClozeCard } from './cloze';
 import { buildMerethDeepLink, formatCitation } from './noteTemplates';
 
 export type QuickCopyFormat = 'markdown' | 'plain';
@@ -20,7 +21,7 @@ export interface QuickCopySource {
 export type QuickCopyItem =
   | { kind: 'annotation'; record: AnnotationRecord; source?: QuickCopySource }
   | { kind: 'evidence'; record: EvidenceBlockRecord; source?: QuickCopySource }
-  | { kind: 'note'; record: NoteRecord; source?: QuickCopySource }
+  | { kind: 'note'; record: NoteRecord; source?: QuickCopySource; evidence?: EvidenceBlockRecord[] }
   | { kind: 'prompt'; record: ReviewPromptRecord; source?: QuickCopySource };
 
 function sourceFor(item: QuickCopyItem): QuickCopySource {
@@ -39,44 +40,77 @@ function sourceFor(item: QuickCopyItem): QuickCopySource {
 }
 
 function reference(source: QuickCopySource): string {
+  if (!source.sourceTitle && !source.sourceAuthor && !source.pageLabel && source.pageIndex == null) return '';
   const citation = formatCitation(source.sourceAuthor ?? undefined, source.sourceYear ?? undefined, source.pageLabel ?? undefined, source.sourceTitle ?? undefined);
   const page = source.pageLabel ? '' : source.pageIndex !== undefined && source.pageIndex !== null ? `Page ${source.pageIndex + 1}` : '';
   return [citation, page].filter(Boolean).join(' · ');
 }
 
-function deepLink(source: QuickCopySource): string | null {
+/** A note or prompt links to itself; a passage links to its place in the book. */
+function deepLink(item: QuickCopyItem, source: QuickCopySource): string | null {
+  if (item.kind === 'note') return buildMerethDeepLink('note', item.record.id);
+  if (item.kind === 'prompt') return buildMerethDeepLink('review', item.record.id);
   if (source.documentId) return buildMerethDeepLink('document', source.documentId, { page: source.pageIndex != null ? source.pageIndex + 1 : undefined, annotation: source.annotationId ?? undefined });
   if (source.noteId) return buildMerethDeepLink('note', source.noteId);
   return null;
 }
 
-function quoteAndComment(quote: string, comment: string, format: QuickCopyFormat): string {
-  if (format === 'plain') return ['QUOTATION', quote.trim(), comment.trim() ? `USER COMMENT\n${comment.trim()}` : ''].filter(Boolean).join('\n\n');
-  const quoted = quote.trim().split('\n').map((line) => `> ${line}`).join('\n');
+/** `unquoted` stands in for a missing passage, so it is never styled as a quotation. */
+function quoteAndComment(quote: string, comment: string, unquoted: string, format: QuickCopyFormat): string {
+  const passage = quote.trim();
+  if (format === 'plain') return [passage ? `QUOTATION\n\n${passage}` : unquoted, comment.trim() ? `USER COMMENT\n${comment.trim()}` : ''].filter(Boolean).join('\n\n');
+  const quoted = passage ? passage.split('\n').map((line) => `> ${line}`).join('\n') : unquoted;
   return [quoted, comment.trim() ? `**User comment:** ${comment.trim()}` : ''].filter(Boolean).join('\n\n');
+}
+
+function evidenceBody(block: EvidenceBlockRecord, format: QuickCopyFormat): string {
+  return quoteAndComment(block.quote, block.user_comment, block.source_kind === 'area_image' ? 'Area excerpt (image not copied)' : '', format);
+}
+
+function referenceLine(ref: string, format: QuickCopyFormat): string {
+  if (!ref) return '';
+  return format === 'plain' ? `SOURCE REFERENCE\n${ref}` : `**Source reference:** ${ref}`;
+}
+
+function linkLine(link: string | null, format: QuickCopyFormat): string {
+  if (!link) return '';
+  return format === 'plain' ? `OPEN IN MERETH\n${link}` : `[Open in Mereth Reader](${link})`;
+}
+
+function promptBody(record: ReviewPromptRecord, format: QuickCopyFormat): string {
+  const question = record.prompt_type === 'cloze'
+    ? renderClozeCard(record.question, undefined, false).plainTextPrompt
+    : record.question;
+  return format === 'plain' ? `QUESTION\n${question}\n\nANSWER\n${record.answer}` : `**Question:** ${question}\n\n**Answer:** ${record.answer}`;
 }
 
 export function formatQuickCopy(item: QuickCopyItem, format: QuickCopyFormat = 'markdown'): string {
   const source = sourceFor(item);
-  const ref = reference(source);
-  const link = deepLink(source);
   let title: string;
   let body: string;
   if (item.kind === 'annotation') {
     title = `Annotation — ${item.record.annotation_type}`;
-    body = quoteAndComment(item.record.quote || '(No quotation)', item.record.comment, format);
+    const unquoted = item.record.annotation_type === 'area' ? 'Area capture (image not copied)' : '';
+    body = quoteAndComment(item.record.quote, item.record.comment, unquoted, format);
   } else if (item.kind === 'evidence') {
     title = 'Evidence block';
-    body = quoteAndComment(item.record.quote || '(Image evidence)', item.record.user_comment, format);
+    body = evidenceBody(item.record, format);
   } else if (item.kind === 'note') {
     title = item.record.title || 'Untitled note';
-    body = item.record.body_markdown.trim();
+    const evidence = (item.evidence ?? []).map((block) => {
+      const own = sourceFor({ kind: 'evidence', record: block, source: item.source?.documentId === block.document_id ? { sourceTitle: item.source?.sourceTitle, sourceAuthor: item.source?.sourceAuthor } : undefined });
+      return [format === 'plain' ? 'EVIDENCE' : '## Evidence', evidenceBody(block, format), referenceLine(reference(own), format), linkLine(deepLink({ kind: 'evidence', record: block }, own), format)]
+        .filter(Boolean).join('\n\n');
+    });
+    body = [item.record.body_markdown.trim(), ...evidence].filter(Boolean).join('\n\n');
   } else {
-    title = 'Review prompt';
-    body = format === 'plain' ? `QUESTION\n${item.record.question}\n\nANSWER\n${item.record.answer}` : `**Question:** ${item.record.question}\n\n**Answer:** ${item.record.answer}`;
+    const { status } = item.record;
+    title = status === 'adopted' ? 'Review prompt' : `Review prompt (${status})`;
+    body = promptBody(item.record, format);
   }
-  if (format === 'plain') return [title, body, ref ? `SOURCE REFERENCE\n${ref}` : '', link ? `OPEN IN MERETH\n${link}` : ''].filter(Boolean).join('\n\n');
-  return [`# ${title}`, body, ref ? `**Source reference:** ${ref}` : '', link ? `[Open in Mereth Reader](${link})` : ''].filter(Boolean).join('\n\n');
+  const ref = referenceLine(reference(source), format);
+  const link = linkLine(deepLink(item, source), format);
+  return [format === 'plain' ? title : `# ${title}`, body, ref, link].filter(Boolean).join('\n\n');
 }
 
 export async function copyQuickCopy(item: QuickCopyItem, format: QuickCopyFormat = 'markdown'): Promise<string> {

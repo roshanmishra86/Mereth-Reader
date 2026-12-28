@@ -200,6 +200,9 @@ import type { SourceFocus } from "./utils/annotationFocus";
 import { renderMarkdownToHtml } from "./utils/markdownRenderer";
 import { checkDeepLinkTarget, resolveDeepLinkUiAction, type DeepLinkUiAction } from "./utils/deepLinkRouter";
 import { ExportModal, type ExportFormat } from "./components/ExportModal";
+import type { ExportSelection } from "./utils/exportJob";
+import { SettingsTemplates } from "./components/SettingsTemplates";
+import { evidenceComment, loadTemplates, sourceNoteBody } from "./utils/templateStore";
 import { RestoreBackupModal } from "./components/RestoreBackupModal";
 import { DiagnosticExportModal } from "./components/DiagnosticExportModal";
 import { buildDiagnosticReport } from "./utils/diagnosticExport";
@@ -527,6 +530,8 @@ export function App() {
   const handleAddAnnotationToNote = async (annotation: AnnotationRecord) => {
     if (!activeDocument) return;
     setOperationError(null);
+    const templates = await loadTemplates();
+    const noteBody = sourceNoteBody(templates, activeDocument);
     const evidenceBlock = createEvidenceBlockFromAnnotation({
       noteId: '',
       annotation,
@@ -537,7 +542,7 @@ export function App() {
       quote: annotation.quote,
       color: annotation.color,
       tags: annotation.tags,
-      userComment: annotation.comment,
+      userComment: evidenceComment(templates, annotation, activeDocument, paletteLabelFor(annotation.color, palette)),
     });
 
     try {
@@ -547,6 +552,7 @@ export function App() {
       };
       const result = await invoke<CaptureToSourceNoteResult>('db_capture_annotation_to_source_note', {
         block: evidenceBlock,
+        noteBody,
       });
       if (result?.note?.id) {
         setSelectedNoteId(result.note.id);
@@ -569,7 +575,7 @@ export function App() {
             note_type: "source",
             title: `${activeDocument.title} — Reading Notes`,
             document_id: activeDocument.id,
-            body_markdown: `# ${activeDocument.title}\n\n*By ${activeDocument.author || "Unknown"}*\n\n## Excerpts & Notes\n`,
+            body_markdown: noteBody,
           });
           targetNote = await createNote(newNote);
         }
@@ -4191,6 +4197,7 @@ export function RightPane(props: ReaderProps) {
             <><div className="annotation-detail-nav"><button disabled={activeFilteredIndex <= 0} onClick={() => selectFilteredAt(activeFilteredIndex - 1)}>← Previous</button><span>{activeFilteredIndex + 1} / {filteredList.length}</span><button disabled={activeFilteredIndex < 0 || activeFilteredIndex >= filteredList.length - 1} onClick={() => selectFilteredAt(activeFilteredIndex + 1)}>Next →</button><button aria-label="Close annotation detail" onClick={() => props.setSelected('')}>×</button></div><AnnotationEditor
               annotation={detail}
               palette={props.palette}
+              source={{ sourceTitle: props.activeDocument.title, sourceAuthor: props.activeDocument.author }}
               onSave={(id, color, comment, tags) => void props.onAnnotationUpdated(id, color, comment, tags)}
               onTrash={(id) => void props.onTrashAnnotation(id)}
               onRemember={(ann) => props.onRememberAnnotation?.(ann)}
@@ -5329,7 +5336,7 @@ export function SettingsView({
   onBackupRestored?: () => Promise<void>;
   openBook?: DocumentRecord | null;
 }) {
-  const [settingTab, setSettingTab] = useState<'privacy' | 'updates' | 'shortcuts' | 'appearance' | 'annotations' | 'review' | 'export'>('privacy');
+  const [settingTab, setSettingTab] = useState<'privacy' | 'updates' | 'shortcuts' | 'appearance' | 'annotations' | 'review' | 'templates' | 'export'>('privacy');
   const [exportOpen, setExportOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [backupJson, setBackupJson] = useState('');
@@ -5362,6 +5369,7 @@ export function SettingsView({
     destination: string;
     fingerprint: string;
     preview: string;
+    selection: ExportSelection | null;
   } | null>(null);
 
   const diagnosticReport = buildDiagnosticReport(
@@ -5387,11 +5395,11 @@ export function SettingsView({
 
   // `approvedFingerprint` names the exact content the user agreed to replace.
   // The native writer refuses if the destination holds anything else.
-  const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null) => {
+  const writeExport = async (format: ExportFormat, destination: string, approvedFingerprint: string | null, selection: ExportSelection | null) => {
     exportCancelledRef.current = false;
     setExportProgress(null);
     if (format === 'markdown') {
-      await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint });
+      await invoke('db_export_markdown_package', { destinationDir: destination, approvedFingerprint, selection });
     } else if (format === 'json_backup') {
       await invoke('db_create_json_backup', { destinationFile: destination, approvedFingerprint });
     } else if (format === 'review_csv') {
@@ -5410,15 +5418,15 @@ export function SettingsView({
     setExportStatus(`Export completed: ${destination}`);
   };
 
-  const runExport = async (format: ExportFormat, destination: string) => {
+  const runExport = async (format: ExportFormat, destination: string, selection: ExportSelection | null) => {
     if (!destination) throw new Error('Choose an explicit destination first.');
     setExportStatus(null);
     const decision = resolveDestinationSafety(await checkDestination(destination));
     if (decision.action === 'confirm_overwrite') {
-      setExportConflict({ format, destination, fingerprint: decision.fingerprint, preview: decision.preview });
+      setExportConflict({ format, destination, fingerprint: decision.fingerprint, preview: decision.preview, selection });
       return;
     }
-    await writeExport(format, destination, null);
+    await writeExport(format, destination, null, selection);
   };
 
   // The export dialog has closed by now, so failures are shown on the page.
@@ -5438,7 +5446,7 @@ export function SettingsView({
     }
   };
 
-  const settingsTabs = ['privacy', 'updates', 'shortcuts', 'appearance', 'annotations', 'review', 'export'] as const;
+  const settingsTabs = ['privacy', 'updates', 'shortcuts', 'appearance', 'annotations', 'review', 'templates', 'export'] as const;
   const handleSettingsTabKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     const idx = settingsTabs.indexOf(settingTab);
     if (idx < 0) return;
@@ -5527,6 +5535,17 @@ export function SettingsView({
         <button
           type="button"
           role="tab"
+          id="tab-templates"
+          aria-selected={settingTab === 'templates'}
+          aria-controls="settings-tabpanel"
+          className={`settings-tab-btn${settingTab === 'templates' ? ' selected-setting' : ''}`}
+          onClick={() => setSettingTab('templates')}
+        >
+          Templates
+        </button>
+        <button
+          type="button"
+          role="tab"
           id="tab-export"
           aria-selected={settingTab === 'export'}
           aria-controls="settings-tabpanel"
@@ -5550,6 +5569,8 @@ export function SettingsView({
             preferences={reviewPreferences}
             onChange={onUpdateReviewPreferences}
           />
+        ) : settingTab === 'templates' ? (
+          <SettingsTemplates />
         ) : settingTab === 'export' ? (
           <div>
             <h1>Export and restore</h1>
@@ -5596,9 +5617,9 @@ export function SettingsView({
               path={exportConflict?.destination ?? ''}
               preview={exportConflict?.preview ?? ''}
               onOverwrite={() => void resolveExportConflict((conflict) =>
-                writeExport(conflict.format, conflict.destination, conflict.fingerprint))}
+                writeExport(conflict.format, conflict.destination, conflict.fingerprint, conflict.selection))}
               onRename={() => void resolveExportConflict((conflict) =>
-                runExport(conflict.format, suggestCopyPath(conflict.destination)))}
+                runExport(conflict.format, suggestCopyPath(conflict.destination), conflict.selection))}
               onCancel={() => setExportConflict(null)}
             />
           </div>
