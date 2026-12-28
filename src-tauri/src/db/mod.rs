@@ -1481,10 +1481,11 @@ mod tests {
         {
             let _db2 = Database::new(dir.path()).unwrap();
         }
-        assert!(
-            !backup_path.exists(),
-            "backup must not be created on a plain re-open"
-        );
+        let backups = fs::read_dir(dir.path().join("db"))
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().path().extension() == Some("bak".as_ref()))
+            .count();
+        assert_eq!(backups, 0, "backup must not be created on a plain re-open");
     }
 
     #[test]

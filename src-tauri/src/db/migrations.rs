@@ -1,3 +1,4 @@
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{params, Connection, Result};
 use std::fs;
 use std::path::Path;
@@ -13,6 +14,8 @@ pub enum MigrationError {
     Sqlite(#[from] rusqlite::Error),
     #[error("IO error during database backup: {0}")]
     Io(#[from] std::io::Error),
+    #[error("Could not back up the database before upgrading: {0}")]
+    Backup(String),
     #[error("Migration failed: {0}")]
     Custom(String),
 }
@@ -29,16 +32,45 @@ const LATEST_MIGRATION_VERSION: i32 = 18;
 ///
 /// `db_existed` must be true only when the database file already existed on
 /// disk before the caller opened the connection. A backup of the pre-migration
-/// file is taken **only** when a migration is actually about to run against an
-/// existing database — never on a plain re-open and never for a brand-new
-/// database. This fixes the previous behaviour where `mereth_reader.db.bak`
-/// was overwritten on every open.
+/// database is taken **only** when a migration is actually about to run against
+/// an existing database — never on a plain re-open and never for a brand-new
+/// database. It is named after the schema version being upgraded from (see
+/// `back_up_before_upgrade`); if it cannot be written, nothing is migrated.
 pub fn run_migrations(
     conn: &mut Connection,
     db_dir: &Path,
     db_existed: bool,
 ) -> Result<(), MigrationError> {
     run_migrations_up_to(conn, db_dir, db_existed, LATEST_MIGRATION_VERSION)
+}
+
+/// PRD §17.3: writes `mereth_reader.db.pre-upgrade-v{version}.bak`.
+///
+/// SQLite's online backup API reads through the connection, so pages still in
+/// the `-wal` file are included. The copy is built under a temporary name and
+/// renamed only once complete, so a failure never damages an earlier backup.
+fn back_up_before_upgrade(
+    conn: &Connection,
+    db_dir: &Path,
+    version: i32,
+) -> Result<(), MigrationError> {
+    let fail = |e: String| MigrationError::Backup(e);
+    let temp = tempfile::Builder::new()
+        .prefix("mereth_reader.db.backup-")
+        .tempfile_in(db_dir)
+        .map_err(|e| fail(e.to_string()))?
+        // Close the handle: Windows cannot rename a file that is held open here.
+        .into_temp_path();
+    {
+        let mut destination = Connection::open(&temp).map_err(|e| fail(e.to_string()))?;
+        let backup = Backup::new(conn, &mut destination).map_err(|e| fail(e.to_string()))?;
+        match backup.step(-1).map_err(|e| fail(e.to_string()))? {
+            StepResult::Done => {}
+            other => return Err(fail(format!("the copy did not finish ({other:?})"))),
+        }
+    }
+    temp.persist(db_dir.join(format!("mereth_reader.db.pre-upgrade-v{version}.bak")))
+        .map_err(|e| fail(e.to_string()))
 }
 
 /// Applies pending migrations up to and including `target`. Only tests pass a
@@ -88,13 +120,9 @@ pub(crate) fn run_migrations_up_to(
 
     // Step 4: Apply pending migrations, backing up first only if needed
     if current_version < LATEST_MIGRATION_VERSION {
-        // Back up the pre-migration file ONLY when migrating an existing database.
+        // Back up ONLY when migrating an existing database.
         if db_existed {
-            let db_path = db_dir.join("mereth_reader.db");
-            if db_path.exists() {
-                let backup_path = db_dir.join("mereth_reader.db.bak");
-                fs::copy(&db_path, &backup_path)?;
-            }
+            back_up_before_upgrade(conn, db_dir, current_version)?;
         }
 
         if current_version < 1 && target >= 1 {
@@ -1295,10 +1323,14 @@ mod backup_tests {
         fs::create_dir_all(&db_dir).unwrap();
         let mut conn = Connection::open(db_dir.join("mereth_reader.db")).unwrap();
         run_migrations_up_to(&mut conn, &db_dir, false, OLD_VERSION).unwrap();
+        for pragma in [
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "PRAGMA wal_autocheckpoint = 0",
+        ] {
+            conn.query_row(pragma, [], |_| Ok(())).unwrap();
+        }
         conn.execute_batch(
-            "PRAGMA wal_checkpoint(TRUNCATE);
-             PRAGMA wal_autocheckpoint = 0;
-             INSERT INTO documents (id,title,filepath,sha256_hash,page_count,created_at,updated_at,provenance)
+            "INSERT INTO documents (id,title,filepath,sha256_hash,page_count,created_at,updated_at,provenance)
                VALUES ('d1','Only in the WAL','/x.pdf','h',1,'2026-01-01','2026-01-01','source_extracted');",
         )
         .unwrap();
