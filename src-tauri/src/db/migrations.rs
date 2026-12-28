@@ -1,5 +1,5 @@
 use rusqlite::backup::{Backup, StepResult};
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Connection, OpenFlags, Result};
 use std::fs;
 use std::path::Path;
 use thiserror::Error;
@@ -18,10 +18,46 @@ pub enum MigrationError {
     Backup(String),
     #[error("Migration failed: {0}")]
     Custom(String),
+    #[error(
+        "This library was saved by a newer version of Mereth Reader (database version {found}; \
+         this version reads up to {supported}). Install the latest version to open it. \
+         Nothing was changed."
+    )]
+    NewerSchema { found: i32, supported: i32 },
 }
 
 /// The highest migration version this engine knows how to apply.
 const LATEST_MIGRATION_VERSION: i32 = 18;
+
+/// Fails if the database was migrated by a later app version.
+fn refuse_newer_schema(conn: &Connection) -> Result<(), MigrationError> {
+    // No metadata table means there is nothing newer to protect. Any other
+    // read failure resurfaces from the statements that follow.
+    let found: i32 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM migration_metadata",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if found > LATEST_MIGRATION_VERSION {
+        return Err(MigrationError::NewerSchema {
+            found,
+            supported: LATEST_MIGRATION_VERSION,
+        });
+    }
+    Ok(())
+}
+
+/// Checks an existing database file over a read-only connection, so that a
+/// refused one is not even checkpointed. A file that cannot be read this way is
+/// left for the normal open to report.
+pub(crate) fn check_schema_is_supported(db_path: &Path) -> Result<(), MigrationError> {
+    match Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+        Ok(conn) => refuse_newer_schema(&conn),
+        Err(_) => Ok(()),
+    }
+}
 
 /// Runs forward-only migrations.
 ///
@@ -81,6 +117,8 @@ pub(crate) fn run_migrations_up_to(
     db_existed: bool,
     target: i32,
 ) -> Result<(), MigrationError> {
+    refuse_newer_schema(conn)?;
+
     // Step 1: Set WAL mode. `PRAGMA journal_mode = WAL` returns a row (the new
     // mode), so read it via query_row. execute/pragma_update/execute_batch all
     // reject the returned row with "Execute returned results". In-memory
