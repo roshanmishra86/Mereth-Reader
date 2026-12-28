@@ -1,7 +1,8 @@
 # Windows validation checklist
 
-Run this on Windows 11 x64 before the next release. Mark each row Pass, Fail or
-Skipped in the last column, with a short note for anything that is not a pass.
+Run this on Windows 11 x64 against a test build of the next release, which holds
+changes made after v0.2.0. Mark each row Pass, Fail or Skipped in the last
+column, with a short note for anything that is not a pass.
 
 ## Get the installer
 
@@ -105,7 +106,61 @@ Copy**, then paste it into the Run box (Win+R) or click it in a browser.
 | E10 | Purge a highlight used in a note: the note keeps the excerpt and its picture | |
 | E11 | Library **Remove**, then **Restore**: annotations and notes return | |
 
-## 4. Upgrade from v0.1.5
+## 4. Behaviour added since v0.2.0
+
+Use a book with an outline, printed page labels (for example roman front
+matter), embedded metadata and some pages rotated by the PDF itself.
+
+### Reading
+
+| # | Check | Result |
+| --- | --- | --- |
+| N1 | Thumbnails show the real pages, fill in while scrolling a long book, and reading stays responsive | |
+| N2 | Page labels appear in the page field, thumbnails and new annotations; typing a label or a physical number goes to the right page | |
+| N3 | First open fills empty Library details and replaces a file-name title; a field you then clear and save stays empty; **Extract Embedded Metadata** reads them again | |
+| N4 | PDF-rotated pages display upright; highlights, areas and comments land where drawn, before and after rotating the view, and after reopening | |
+| N5 | <kbd>F11</kbd> makes the window fullscreen; <kbd>F11</kbd> and <kbd>Esc</kbd> restore it, including from a maximised window | |
+| N6 | Text size at its smallest and largest scales interface text everywhere and leaves the PDF page unchanged | |
+
+### Source, notes and recall
+
+| # | Check | Result |
+| --- | --- | --- |
+| K1 | Opening an annotation from the list, Library, a note and Review centres and emphasizes it; **Back to note** and **Back to review** return | |
+| K2 | **Add to note**: the evidence card shows title, page, colour label, tags, quote or area image and comment; edit, reorder and remove work, and removal asks first | |
+| K3 | **Copy Markdown** and **Copy text** on an annotation, evidence card, note and prompt paste with source, page and link | |
+| K4 | Leaving a book after annotating it offers a recall; **Not now** dismisses it; a saved recall appears as a scratch note | |
+| K5 | Edit each template in **Settings → Templates**: preview, save, restore an earlier version and reset work, and new notes and evidence comments use it | |
+| K6 | `$inline$` and `$$block$$` formulas are typeset in the note preview with networking off; prices such as $5 and $10 stay text | |
+
+### Review
+
+| # | Check | Result |
+| --- | --- | --- |
+| R1 | **All prompts** lists and filters prompts; edit, adopt, pause, resume, retire, un-retire, priority and reschedule work and survive a restart | |
+| R2 | After reveal, the source page image and nearby text appear; a moved or password-protected file gives a message instead | |
+| R3 | The rating note says Hard, Good and Easy count as recalled | |
+
+### Export, restore and startup
+
+| # | Check | Result |
+| --- | --- | --- |
+| D1 | Markdown export of chosen books and notes holds only those, with labels, colours, tags, IDs, links and prompt sources | |
+| D2 | A JSON backup restored into a clean profile brings back collections, reading positions and templates | |
+| D3 | Restore an older backup over newer edits: record what is overwritten or comes back | |
+| D4 | Copy the data folder aside, then in `db` replace `mereth_reader.db` with a text file and delete any `-wal` and `-shm` files: an error screen with the reason and data folder appears, not an empty library, and the file is left unchanged. Restore the copy and **Retry** opens it | |
+
+## 5. Upgrade from v0.2.0
+
+As for v0.1.5 below, use a throwaway Windows account or VM.
+
+| # | Check | Result |
+| --- | --- | --- |
+| V1 | With released v0.2.0, make a library with collections, annotations, a note with an image excerpt, saved view rotation and review history. Close it. Copy `%APPDATA%\dev.mereth.reader` to `%APPDATA%\dev.mereth.reader.test`. The test app opens it with everything present | |
+| V2 | No `mereth_reader.db.pre-upgrade-v*.bak` is added to the `db` folder: v0.2.0 and this build use the same database version (18) | |
+| V3 | A JSON backup made by v0.2.0 restores into a clean profile (it holds no collections or reading positions) | |
+
+## 6. Upgrade from v0.1.5
 
 Only in a throwaway Windows account or VM, because the copied database still
 points at the files of the install it came from.
@@ -114,8 +169,9 @@ points at the files of the install it came from.
 | --- | --- | --- |
 | U1 | With v0.1.5, make a library with annotations, a note with an image excerpt and review history. Close it. Copy `%APPDATA%\dev.mereth.reader` to `%APPDATA%\dev.mereth.reader.test`. The test app opens it with everything present | |
 | U2 | A JSON backup made by v0.1.5 restores into a clean profile | |
+| U3 | After U1, the `db` folder holds `mereth_reader.db.pre-upgrade-v16.bak` | |
 
-## 5. Performance (PRD §17.2)
+## 7. Performance (PRD §17.2)
 
 Record the screen and count frames where a stopwatch is too coarse.
 
@@ -128,7 +184,7 @@ Record the screen and count frames where a stopwatch is too coarse.
 | P5 | Reading stays smooth during a large export | | |
 | P6 | Memory in Task Manager after scrolling the whole book (include WebView2 processes) | | |
 
-## 6. Scaling and accessibility
+## 8. Scaling and accessibility
 
 | # | Check | Result |
 | --- | --- | --- |

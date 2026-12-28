@@ -4,6 +4,8 @@
 
 **Update 2026-12-28:** export safety, managed-import cleanup, launch errors, annotated-PDF copy, export progress/cancel, app-wide drag-and-drop, and stylesheet cleanup were merged into `master` and published in personal-use release v0.2.0. See the [evidence](audits/2026-12-28/export-import-launch.md) and [RELEASE_STATUS.md](../RELEASE_STATUS.md).
 
+**Update 2026-12-28 (later):** the v1 PRD gaps listed in [PLAN.md](PLAN.md) are implemented in source and covered by automated tests. They are not in a published release and have not been validated on Windows.
+
 ## Release
 
 The latest recorded release is v0.2.0, published for personal use on 2026-12-28. Its automated quality and Windows installer workflows passed, but the final installer has not yet been manually smoke-tested on Windows (`docs/WINDOWS_VALIDATION.md`). Production readiness is not established. Historical release facts and dated evidence remain in [RELEASE_STATUS.md](../RELEASE_STATUS.md).
@@ -19,6 +21,8 @@ The reader audit found PDF rendering, library/import paths, annotation layers, a
 - Export replacement has been tested on Linux only, not on Windows filesystems.
 - Restore has native transactional/filesystem recovery code and source-level round-trip tests. A quarterly [restore drill](../.github/workflows/restore-drill.yml) restores into an empty profile; packaged UI clean-profile restore remains unknown.
 - Every open route now shares inspection, duplicate handling and registration, and drag-and-drop works app-wide. Not yet tried in the installed Windows app.
+- Added since v0.2.0, in source only: a blocking screen when the database cannot be opened; a complete pre-upgrade database backup; refusal of newer databases; collections and reading positions in JSON backups; prompt list; source centring and return; evidence cards in the note editor; session recall; source page on the review screen; thumbnails; page labels and PDF metadata; Quick Copy beyond notes; selectable, fuller Markdown export; note templates; `mereth://` registration; typeset equations; real fullscreen; text size for all interface text; correct display of rotated pages. None has been tried on Windows.
+- Restoring an older backup overwrites newer local edits and revives deleted records (open decision, see [PLAN.md](PLAN.md)).
 - Windows installed activation, first-paint/corpus stress, migration/purge recovery, accessibility/scaling, performance, and the full offline acceptance journey are not established; see the date-bound evidence in `RELEASE_STATUS.md`.
 
 ## Validation (2026-10-06, superseded for the frontend suite and Rust compilation by the 2026-12-28 run)

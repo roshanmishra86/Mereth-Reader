@@ -2,17 +2,9 @@
 
 This list records unresolved work from the bounded 2026-10-06 reader and Knowledge/export audits plus existing release evidence. No item is marked complete by source inspection alone.
 
-## Remaining v1 PRD gaps (source audit, 2026-12-28)
+## v1 PRD gaps (source audit, 2026-12-28)
 
-Found by reading the source; nothing was run. Confirm each with a failing test before fixing.
-
-Order: data safety first (released as v0.2.1 with the core loop), then the rest.
-
-1. Data safety: database open failure shows an empty library (17.6).
-2. Core loop: prompt management (FR-11.11); return to source (FR-10.2); evidence blocks (FR-10.1, 10.3); session recall (11.4); review context (FR-11.6–11.8).
-3. Reading: thumbnails (FR-8.1); page labels and PDF metadata (FR-8.1, FR-7.4).
-4. Export and integration: Quick Copy beyond notes (FR-14.1); Markdown export selection and fields (FR-14.2); note templates (FR-10.7); `mereth://` registration (14.2).
-5. Smaller: equations (FR-10.10); fullscreen (FR-8.2); application text size (17.4).
+The gaps listed by the source audit are implemented in source, with automated tests, and are **not yet validated on Windows** or released: database open failure; prompt management; return to source; evidence blocks; session recall; review context; thumbnails; page labels and PDF metadata; Quick Copy; Markdown export selection and fields; note templates; `mereth://` registration; equations; fullscreen; application text size. Run the new rows in [WINDOWS_VALIDATION.md](WINDOWS_VALIDATION.md) before closing this.
 
 Also found, not scheduled: more keyboard shortcuts and feedback when one is unavailable (FR-8.7); keyboard-only selection and area capture (8.3); anchored comments without selected text (FR-9.1); document wiki-links (FR-10.5); richer prompt lint (FR-11.4); contrast prompts from two sources (FR-11.2); open-in-place warning (FR-7.2); thumbnail jobs (FR-7.6); second library reference from Open (FR-7.7); backup file picker for restore (FR-14.4).
 
@@ -23,6 +15,13 @@ Destination conflicts, atomic writers, CSV/TSV source references and the automat
 1. Annotated-PDF copy is implemented (2026-12-28). Open: check the output in Acrobat, Edge and other readers from the installed app. Password-protected PDFs are refused.
 2. Demonstrate backup creation and restore through the packaged UI in a clean profile, including assets and review due state. The native round trip is covered by the quarterly restore drill; the packaged UI is not.
 3. Confirm export replacement on Windows (locked files, long and Unicode paths, OneDrive folders). The current evidence is from Linux.
+4. **Open decision:** restoring an older backup overwrites newer local edits to notes, annotations, prompts and settings, and revives deleted records. Decide whether restore should keep the newer side, ask, or stay as it is. Note templates and reading positions already keep the newer one.
+
+Known limits:
+
+- JSON backups contain no PDF files and omit unsaved note drafts.
+- A view rotation saved by someone who rotated by hand to work around the old page-rotation bug now adds to the page's own rotation.
+- Area captures taken on rotated pages before that fix stay sideways.
 
 ## Release and renderer gates
 
