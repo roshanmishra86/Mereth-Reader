@@ -6,7 +6,7 @@ This list records unresolved work from the bounded 2026-10-06 reader and Knowled
 
 Destination conflicts, atomic writers and CSV/TSV source references are done; see the [2026-12-28 evidence](audits/2026-12-28/export-import-launch.md).
 
-1. Implement annotated-PDF copy with original preservation, sidecar provenance, and partial-output cleanup, or keep the feature clearly unavailable and acceptance open.
+1. Annotated-PDF copy is implemented (2026-12-28). Open: check the output in Acrobat, Edge and other readers from the installed app. Password-protected PDFs are refused.
 2. Demonstrate backup creation and restore through the packaged UI in a clean profile, including assets and review due state; record recurring drill results. The native round trip is covered by an automated test; the packaged UI is not.
 3. Confirm export replacement on Windows (locked files, long and Unicode paths, OneDrive folders). The current evidence is from Linux.
 

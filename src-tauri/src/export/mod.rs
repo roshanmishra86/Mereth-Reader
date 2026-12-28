@@ -5,6 +5,7 @@
 //! - Full versioned JSON backup and atomic restore (FR-14.4, Task 4.12)
 //! - RFC 4180 CSV and TSV review prompt export (FR-14.5, Task 4.10)
 
+pub mod annotated_pdf;
 pub mod backup;
 pub mod destination;
 pub mod markdown;

@@ -1419,6 +1419,35 @@ fn db_export_markdown_package(
 }
 
 #[tauri::command]
+fn db_read_pdf_for_export(
+    document_id: String,
+    state: State<'_, AppState>,
+) -> Result<tauri::ipc::Response, String> {
+    let lock = state.db.lock().unwrap();
+    let db = lock.as_ref().ok_or("Database not initialized")?;
+    export::annotated_pdf::read_source_pdf(db, &document_id).map(tauri::ipc::Response::new)
+}
+
+/// Takes a raw body so that the PDF is not serialised as a JSON number array.
+#[tauri::command]
+fn db_write_annotated_pdf(
+    app_handle: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+        return Err("Invalid annotated PDF request".into());
+    };
+    let app_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    let lock = state.db.lock().unwrap();
+    let db = lock.as_ref().ok_or("Database not initialized")?;
+    export::annotated_pdf::write_annotated_copy(db, &app_dir, body)
+}
+
+#[tauri::command]
 fn db_create_json_backup(
     app_handle: tauri::AppHandle,
     destination_file: Option<String>,
@@ -1578,6 +1607,8 @@ pub fn run() {
             db_get_daily_review_usage,
             db_get_review_queue_stats,
             db_export_markdown_package,
+            db_read_pdf_for_export,
+            db_write_annotated_pdf,
             db_create_json_backup,
             db_export_review_csv,
             db_restore_from_backup,

@@ -18,9 +18,6 @@ export function getNativeDestinationOptions(format: ExportFormat): NativeDestina
 
 /** Opens the Tauri dialog plugin only when a user explicitly requests a destination. */
 export async function chooseNativeExportDestination(format: ExportFormat): Promise<string | null> {
-  const definition = getExportDefinition(format);
-  if (definition.capability !== 'ready') return null;
-
   const dialog = await import('@tauri-apps/plugin-dialog');
   const options = getNativeDestinationOptions(format);
   if (options.directory) {
