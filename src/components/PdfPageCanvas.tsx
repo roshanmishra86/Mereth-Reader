@@ -22,6 +22,7 @@ interface PdfPageCanvasProps {
   baseSize?: PageSize;
   annotationAssets?: Record<string, AnnotationAssetVisual>;
   selectedAnnotationId?: string | null;
+  emphasizedAnnotationId?: string | null;
   /** User's semantic palette (FR-9.3). */
   palette?: PaletteEntry[];
   onSelectAnnotation?: (id: string) => void;
@@ -48,6 +49,7 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
   baseSize,
   annotationAssets,
   selectedAnnotationId,
+  emphasizedAnnotationId,
   palette,
   onSelectAnnotation,
   embeddedItems,
@@ -243,6 +245,7 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
           scale={scale}
           rotation={rotation}
           selectedId={selectedAnnotationId ?? null}
+          emphasizedId={emphasizedAnnotationId ?? null}
           assetsByAnnotationId={annotationAssets ?? {}}
           palette={palette}
           onSelectAnnotation={(id) => onSelectAnnotation?.(id)}

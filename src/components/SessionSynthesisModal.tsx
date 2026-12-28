@@ -33,6 +33,7 @@ export function SessionSynthesisModal({
   }, [isOpen]);
   const trapRef = useFocusTrap<HTMLElement>({ isOpen, onClose });
   if (!isOpen) return null;
+  const attempted = state.answers.some((item) => item.answer.trim());
 
   const reveal = () => setState((prev) => completeSynthesisAttempt(prev));
   const skip = () => setState((prev) => skipSynthesisAttempt(prev));
@@ -70,7 +71,7 @@ export function SessionSynthesisModal({
             {annotations.length === 0 ? (
               <small>No annotations were created in this session.</small>
             ) : (
-              annotations.slice(0, 8).map((annotation) => (
+              annotations.map((annotation) => (
                 <small key={annotation.id}>p. {annotation.page_label || annotation.page_index + 1}: {annotation.quote || annotation.comment || annotation.annotation_type}</small>
               ))
             )}
@@ -79,7 +80,7 @@ export function SessionSynthesisModal({
 
         <div className="modal-actions">
           {!state.sourceVisible && <button className="button" type="button" onClick={skip}>Skip and show sources</button>}
-          {!state.sourceVisible && <button className="button primary" type="button" onClick={reveal}>Reveal session sources</button>}
+          {!state.sourceVisible && <button className="button primary" type="button" onClick={reveal} disabled={!attempted}>Reveal session sources</button>}
           {state.sourceVisible && <button className="button" type="button" onClick={onClose}>Close</button>}
           {state.sourceVisible && (
             <button className="button primary" type="button" onClick={() => void save()} disabled={isSaving}>
