@@ -196,6 +196,7 @@ import { SessionRecall } from "./components/SessionRecall";
 import { useSessionRecall } from "./hooks/useSessionRecall";
 import { ReturnToSourceBar } from "./components/ReturnToSourceBar";
 import { useSourceJump } from "./hooks/useSourceJump";
+import { useFullscreenPresentation } from "./hooks/useFullscreenPresentation";
 import type { SourceFocus } from "./utils/annotationFocus";
 import { renderMarkdownToHtml } from "./utils/markdownRenderer";
 import { checkDeepLinkTarget, resolveDeepLinkUiAction, type DeepLinkUiAction } from "./utils/deepLinkRouter";
@@ -278,6 +279,7 @@ export function App() {
   const [draggingFile, setDraggingFile] = useState(false);
   const [pdfEntryMode, setPdfEntryMode] = useState<'open' | 'import'>('open');
   const [readingOnly, setReadingOnly] = useState(false);
+  useFullscreenPresentation(readingOnly, () => setReadingOnly(false));
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [removedDocuments, setRemovedDocuments] = useState<DocumentRecord[]>([]);

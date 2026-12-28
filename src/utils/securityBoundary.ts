@@ -35,6 +35,8 @@ export const ALLOWED_TAURI_PERMISSIONS = [
   'core:default',
   // Main-window close handler saves pending drafts before destroying the window.
   'core:window:allow-destroy',
+  // Presentation mode makes the real window fullscreen (FR-8.2).
+  'core:window:allow-set-fullscreen',
   'dialog:allow-open',
   // Native export destination picker (dialog.save) used by nativeExportDestination.ts.
   'dialog:allow-save',

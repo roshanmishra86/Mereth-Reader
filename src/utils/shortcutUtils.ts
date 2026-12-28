@@ -171,7 +171,7 @@ export const SHORTCUT_LIST: KeyboardShortcut[] = [
     name: 'Reading-Only Mode / Fullscreen',
     category: 'Panes & Mode',
     keys: 'F11 / Ctrl + Shift + F',
-    description: 'Toggle reading-only mode / presentation canvas',
+    description: 'Toggle fullscreen presentation (Esc exits)',
     match: (e) => e.key === 'F11' || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f'),
   },
   {
