@@ -642,7 +642,9 @@ pub fn restore_from_backup(
     for (block_id, relative_path) in &archive.evidence_images {
         validate_asset_relative_path(relative_path)?;
         if !archive.asset_files.contains_key(relative_path) {
-            return Err(format!("Backup is missing the picture of excerpt {block_id}"));
+            return Err(format!(
+                "Backup is missing the picture of excerpt {block_id}"
+            ));
         }
         tx.execute(
             "UPDATE evidence_blocks SET image_path = ?2 WHERE id = ?1 AND source_kind = 'area_image'",
