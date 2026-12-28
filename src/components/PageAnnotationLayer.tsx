@@ -18,6 +18,8 @@ interface PageAnnotationLayerProps {
   scale: number;
   rotation: RotationAngle;
   selectedId: string | null;
+  /** The annotation just reached through a source link (FR-10.2). */
+  emphasizedId?: string | null;
   /** Resolved area-capture image URLs, keyed by annotation id. */
   assetsByAnnotationId: Record<string, AnnotationAssetVisual>;
   /** The user's semantic palette (FR-9.3); defaults apply when omitted. */
@@ -67,6 +69,7 @@ export const PageAnnotationLayer = memo(function PageAnnotationLayer({
   scale,
   rotation,
   selectedId,
+  emphasizedId,
   assetsByAnnotationId,
   palette,
   onSelectAnnotation,
@@ -84,6 +87,7 @@ export const PageAnnotationLayer = memo(function PageAnnotationLayer({
             'annotation-overlay',
             `type-${annotation.annotation_type}`,
             isSelected ? 'selected' : '',
+            annotation.id === emphasizedId ? 'emphasized' : '',
           ]
             .filter(Boolean)
             .join(' '),
