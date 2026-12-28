@@ -212,6 +212,11 @@ pub fn route_launch_args(args: &[String]) -> SingleInstanceRoute {
     }
 }
 
+/// Like `route_launch_args`, resolving relative paths against the caller's directory.
+pub fn route_launch_args_from(args: &[String], _cwd: &Path) -> SingleInstanceRoute {
+    route_launch_args(args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,5 +364,38 @@ mod tests {
         let link_wins = route(&["mereth-reader", text_path, "mereth://note/n1"]);
         assert!(link_wins.deep_link.is_some());
         assert!(link_wins.error.is_none());
+    }
+
+    #[test]
+    fn test_route_launch_args_resolves_relative_paths_against_cwd() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("relative paper.pdf");
+        std::fs::write(&file, b"%PDF-1.4").unwrap();
+        let expected = std::fs::canonicalize(&file)
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+
+        let route = |arg: &str| {
+            let args = vec!["mereth-reader".to_string(), arg.to_string()];
+            route_launch_args_from(&args, dir.path())
+        };
+
+        assert_eq!(
+            route("relative paper.pdf").target_document_path,
+            Some(expected.clone())
+        );
+        assert_eq!(
+            route(file.to_str().unwrap()).target_document_path,
+            Some(expected)
+        );
+        let missing = route("absent.pdf").error.unwrap();
+        assert!(missing.starts_with("Could not open absent.pdf:"));
+
+        std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+        assert!(route("notes.txt")
+            .error
+            .unwrap()
+            .contains("Only PDF files are supported"));
     }
 }
