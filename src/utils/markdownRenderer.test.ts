@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import {
   escapeHtml,
@@ -46,7 +47,7 @@ describe('markdownRenderer utility (Task 4.3)', () => {
 
     it('renders inline math without mangling math formulas', () => {
       const html = renderInlineMarkdown('The formula is $E = mc^2$ in physics.');
-      expect(html).toContain('<span class="md-math-inline" data-math="E = mc^2">$E = mc^2$</span>');
+      expect(html).toContain('<span class="md-math-inline" data-math="E = mc^2"><span class="katex">');
     });
 
     it('renders wiki-links to mereth note deep links', () => {
@@ -166,5 +167,92 @@ describe('markdownRenderer utility (Task 4.3)', () => {
       expect(html).toContain('&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt;');
       expect(html).toContain('href="#blocked-uri"');
     });
+  });
+});
+
+describe('equation typesetting (FR-10.10)', () => {
+  const doc = (md: string) => {
+    const host = document.createElement('div');
+    host.innerHTML = renderMarkdownToHtml(md);
+    return host;
+  };
+
+  it('typesets inline and block math with KaTeX', () => {
+    expect(renderMarkdownToHtml('Energy $E = mc^2$ here')).toContain('class="katex"');
+    expect(renderMarkdownToHtml('$$\\frac{a}{b}$$')).toContain('katex-display');
+    expect(renderMarkdownToHtml('$$\n\\int_0^1 x\\,dx\n$$')).toContain('katex-display');
+    expect(renderMarkdownToHtml('so $$x^2$$ follows')).toContain('katex-display');
+    expect(renderMarkdownToHtml('- item $a_1 + b_2$')).toContain('class="katex"');
+    expect(renderMarkdownToHtml('| h |\n|---|\n| $x$ |')).toContain('class="katex"');
+  });
+
+  it('keeps underscores and asterisks inside math out of markdown formatting', () => {
+    const html = renderMarkdownToHtml('$a_i * b_i * c$');
+    expect(html).not.toContain('md-italic');
+    expect(html).toContain('data-math="a_i * b_i * c"');
+  });
+
+  it.each([
+    'It costs $5 and $10 today.',
+    'Range $5-$10 only',
+    'US$5 versus CA$10',
+    'Set $HOME and $PATH first',
+    'Just one $ sign',
+    'Escaped \\$x\\$ dollars',
+  ])('does not treat %s as math', (text) => {
+    const html = renderMarkdownToHtml(text);
+    expect(html).not.toContain('katex');
+    expect(doc(text).textContent).toBe(text.replace(/\\\$/g, '$'));
+  });
+
+  it('leaves code spans and code fences untouched', () => {
+    expect(renderMarkdownToHtml('Run `echo $x$` now')).toContain('<code class="md-code-inline">echo $x$</code>');
+    expect(renderMarkdownToHtml('`$` then `$`')).not.toContain('katex');
+    expect(renderMarkdownToHtml('```\n$$x$$\n```')).not.toContain('katex');
+  });
+
+  it('does not let an unclosed or trailing-text $$ swallow the note or hang', () => {
+    const open = renderMarkdownToHtml('$$ is money\n\n# Heading');
+    expect(open).toContain('<h1 class="md-h1">Heading</h1>');
+    expect(open).not.toContain('katex');
+    expect(renderMarkdownToHtml('$$x$$ then words\n\n- a')).toContain('<li class="md-list-item">a</li>');
+  });
+
+  it('does not inject math or code markup into link, image or wiki-link attributes', () => {
+    for (const md of ['[a](http://x/$y$)', '![a](/x/$y$.png)', '![$y$](/x.png)', '[a](`x`)', '[[n$y$|Label]]', '[[`x`]]']) {
+      const host = doc(md);
+      expect(host.querySelector('.katex, code'), md).toBeNull();
+      expect(host.textContent ?? '', md).not.toContain('class=');
+    }
+  });
+
+  it('survives malicious note content with trust disabled', () => {
+    const host = doc([
+      '$\\href{javascript:alert(1)}{x}$',
+      '$\\url{javascript:alert(1)}$',
+      '$\\includegraphics{http://evil.example/p.png}$',
+      '$\\htmlClass{app-titlebar}{x}$',
+      '$\\htmlStyle{position:fixed;inset:0}{x}$',
+      '$\\htmlData{a=b}{x}$',
+      '$<img src=x onerror=alert(1)>$',
+      '$\\text{<script>alert(1)</script>}$',
+      '$\\def\\a{\\a\\a}\\a$',
+    ].join('\n\n'));
+    expect(host.querySelector('a, img, script, [href], [src], [onerror], .app-titlebar')).toBeNull();
+    expect(host.querySelector('[style*="position:fixed"], [style*="position: fixed"]')).toBeNull();
+  });
+
+  it('bounds hostile sizes, lengths and nesting', () => {
+    expect(renderMarkdownToHtml('$\\rule{100000em}{100000em}$')).not.toContain('100000em;');
+    const long = renderMarkdownToHtml(`$$${'x+'.repeat(6000)}x$$`);
+    expect(long).not.toContain('class="katex');
+    expect(long).toContain('x+x+');
+    expect(() => renderMarkdownToHtml(`$${'{'.repeat(2000)}x${'}'.repeat(2000)}$`)).not.toThrow();
+  });
+
+  it('shows invalid LaTeX as an escaped error instead of throwing', () => {
+    const html = renderMarkdownToHtml('$\\frac{<b>$');
+    expect(html).toContain('katex-error');
+    expect(html).not.toContain('<b>');
   });
 });

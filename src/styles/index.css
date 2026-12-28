@@ -1,4 +1,5 @@
 /* Order matters: later files override earlier ones. */
+@import "katex/dist/katex.min.css";
 @import "./base.css";
 @import "./reader.css";
 @import "./library.css";

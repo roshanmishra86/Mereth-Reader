@@ -8,11 +8,13 @@
  * - Unordered lists (-, *, +) and ordered lists (1., 2.)
  * - Code blocks (```language ... ```) and inline code (`code`)
  * - Pipe tables (| col | col |) with alignment (:---, :---:, ---:)
- * - Inline math ($formula$) and block math ($$formula$$)
+ * - Inline math ($formula$) and block math ($$formula$$), typeset by KaTeX
  * - Typography (bold, italic, strikethrough)
  * - Safe links ([text](url)) and Mereth wiki-links ([[id|label]] / [[id]])
  * - Strict HTML entity escaping to prevent XSS.
  */
+
+import katex from 'katex';
 
 export interface MarkdownRenderOptions {
   sanitize?: boolean;
@@ -63,6 +65,45 @@ export function sanitizeUrl(url: string): string {
   return escapeHtml(trimmed);
 }
 
+/** Longer formulas are shown as source: typesetting runs on every keystroke. */
+const MAX_FORMULA_LENGTH = 5000;
+
+/**
+ * Typesets one formula. Note content is untrusted, so `trust` stays off (no
+ * links, images or HTML attributes) and macro expansion and sizes are bounded.
+ */
+function renderMath(formula: string, displayMode: boolean): string {
+  if (formula.length <= MAX_FORMULA_LENGTH) {
+    try {
+      return katex.renderToString(formula, {
+        displayMode,
+        trust: false,
+        throwOnError: false,
+        strict: 'ignore',
+        maxSize: 20,
+        maxExpand: 500,
+        errorColor: '#ae1800',
+      });
+    } catch {
+      // Errors other than ParseError (deep nesting) fall through to the source.
+    }
+  }
+  return escapeHtml(displayMode ? `$$${formula}$$` : `$${formula}$`);
+}
+
+/*
+ * One left-to-right pass over everything that markdown formatting must not
+ * touch. Whichever starts first wins, so `$` inside a code span is code, and
+ * link, image and wiki-link targets are passed over so that no generated
+ * markup can end up inside an attribute.
+ *
+ * Inline math follows Pandoc's rule, so currency is not math: the opening `$`
+ * is followed by a non-space, the closing one follows a non-space and is not
+ * followed by a digit.
+ */
+const PROTECTED_SPAN =
+  /(?<code>(?<!\\)`[^`\n]+?`)|(?<skip>!\[[^\]]*\]\([^)\s]*\)|\]\([^)\s]*\)|\[\[[^\]]*\]\])|(?<display>(?<!\\)\$\$(?:\\.|[^$\\])+?\$\$)|(?<inline>(?<![\\$])\$(?![\s$])(?:\\.|[^$\\\n])+?(?<![\s\\])\$(?![\d$]))/g;
+
 /**
  * Parses and renders inline markdown tokens within a text segment.
  */
@@ -70,21 +111,20 @@ export function renderInlineMarkdown(text: string, options: MarkdownRenderOption
   const allowWikiLinks = options.allowWikiLinks !== false;
   const deepLinkPrefix = options.baseDeepLinkPrefix ?? 'mereth://note/';
 
-  // 1. Extract inline math ($...$) first to protect from formatting
-  const mathTokens: string[] = [];
-  let processed = text.replace(/(?<!\\)\$([^\$\n]+?)\$/g, (_match, formula: string) => {
-    const idx = mathTokens.length;
-    mathTokens.push(`<span class="md-math-inline" data-math="${escapeHtml(formula)}">$${escapeHtml(formula)}$</span>`);
-    return `§§MATH${idx}§§`;
+  // 1. Set code and math aside so formatting cannot touch them
+  const tokens: string[] = [];
+  const hold = (html: string) => `\u0000${tokens.push(html) - 1}\u0000`;
+  let processed = text.replace(/\u0000/g, '').replace(PROTECTED_SPAN, (match: string, ...args: unknown[]) => {
+    const groups = args[args.length - 1] as Record<string, string | undefined>;
+    if (groups.code) return hold(`<code class="md-code-inline">${escapeHtml(match.slice(1, -1))}</code>`);
+    if (groups.skip) return match;
+    const display = Boolean(groups.display);
+    const formula = match.slice(display ? 2 : 1, display ? -2 : -1).trim();
+    return hold(`<span class="md-math-inline" data-math="${escapeHtml(formula)}">${renderMath(formula, display)}</span>`);
   });
 
-  // 2. Extract inline code (`...`) to protect from formatting
-  const codeTokens: string[] = [];
-  processed = processed.replace(/(?<!\\)`([^`\n]+?)`/g, (_match, code: string) => {
-    const idx = codeTokens.length;
-    codeTokens.push(`<code class="md-code-inline">${escapeHtml(code)}</code>`);
-    return `§§CODE${idx}§§`;
-  });
+  // 2. An escaped dollar is a literal dollar
+  processed = processed.replace(/\\\$/g, '$');
 
   // 3. Escape HTML in the remaining text
   processed = escapeHtml(processed);
@@ -133,15 +173,8 @@ export function renderInlineMarkdown(text: string, options: MarkdownRenderOption
   // 10. Strikethrough (~~text~~)
   processed = processed.replace(/~~([^~]+)~~/g, '<del class="md-del">$1</del>');
 
-  // 11. Restore inline code
-  processed = processed.replace(/§§CODE(\d+)§§/g, (_match, idx: string) => {
-    return codeTokens[Number(idx)] ?? '';
-  });
-
-  // 12. Restore inline math
-  processed = processed.replace(/§§MATH(\d+)§§/g, (_match, idx: string) => {
-    return mathTokens[Number(idx)] ?? '';
-  });
+  // 11. Restore code and math
+  processed = processed.replace(/\u0000(\d+)\u0000/g, (_match, idx: string) => tokens[Number(idx)] ?? '');
 
   return processed;
 }
@@ -168,6 +201,29 @@ function splitTableCells(rowLine: string): string[] {
   if (line.startsWith('|')) line = line.substring(1);
   if (line.endsWith('|')) line = line.substring(0, line.length - 1);
   return line.split('|').map((c) => c.trim());
+}
+
+/**
+ * A `$$` display block starting at line `start`, or null when the line is not
+ * one (unclosed, or text follows the closing `$$`) and reads as a paragraph.
+ */
+function matchBlockMath(lines: string[], start: number): { formula: string; next: number } | null {
+  const first = lines[start].trim();
+  if (!first.startsWith('$$')) return null;
+  const rest = first.slice(2);
+  const close = rest.indexOf('$$');
+  if (close >= 0) {
+    return close > 0 && close === rest.length - 2 ? { formula: rest.slice(0, close).trim(), next: start + 1 } : null;
+  }
+  for (let j = start + 1; j < lines.length; j++) {
+    const line = lines[j].trim();
+    if (line.startsWith('```')) return null;
+    if (line.endsWith('$$')) {
+      const formula = [rest, ...lines.slice(start + 1, j), line.slice(0, -2)].join('\n').trim();
+      return { formula, next: j + 1 };
+    }
+  }
+  return null;
 }
 
 /**
@@ -213,30 +269,11 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
     }
 
     // 2. Block Math ($$ ... $$)
-    if (trimmed.startsWith('$$')) {
-      const mathLines: string[] = [];
-      const singleLine = trimmed.length > 2 && trimmed.endsWith('$$');
-      if (singleLine && trimmed.length > 4) {
-        const formula = trimmed.substring(2, trimmed.length - 2).trim();
-        output.push(`<div class="md-math-block" data-math="${escapeHtml(formula)}">$$${escapeHtml(formula)}$$</div>`);
-        i++;
-        continue;
-      } else {
-        mathLines.push(trimmed.substring(2));
-        i++;
-        while (i < lines.length && !lines[i].trim().endsWith('$$')) {
-          mathLines.push(lines[i]);
-          i++;
-        }
-        if (i < lines.length) {
-          const lastLine = lines[i].trim();
-          mathLines.push(lastLine.substring(0, lastLine.length - 2));
-          i++;
-        }
-        const formula = mathLines.join('\n').trim();
-        output.push(`<div class="md-math-block" data-math="${escapeHtml(formula)}">$$${escapeHtml(formula)}$$</div>`);
-        continue;
-      }
+    const blockMath = matchBlockMath(lines, i);
+    if (blockMath) {
+      output.push(`<div class="md-math-block" data-math="${escapeHtml(blockMath.formula)}">${renderMath(blockMath.formula, true)}</div>`);
+      i = blockMath.next;
+      continue;
     }
 
     // 3. Headings (# H1 to ###### H6)
@@ -363,7 +400,7 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
       lines[i].trim() !== '' &&
       !lines[i].trim().startsWith('#') &&
       !lines[i].trim().startsWith('```') &&
-      !lines[i].trim().startsWith('$$') &&
+      !matchBlockMath(lines, i) &&
       !lines[i].trim().startsWith('>') &&
       !/^(\*{3,}|-{3,}|_{3,})$/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('|') &&

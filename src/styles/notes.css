@@ -62,3 +62,5 @@
 .remove-book-note-choice small { margin-top: 3px; color: var(--color-text-muted); font-size: 11px; line-height: 1.45; }
 .remove-book-warning { margin-top: 14px !important; color: var(--color-text) !important; }
 
+.md-math-block { max-width: 100%; overflow: auto hidden; }
+.md-math-inline .katex-display { margin: .4em 0; }
