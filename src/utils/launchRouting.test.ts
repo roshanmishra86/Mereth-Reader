@@ -102,6 +102,24 @@ describe('R0.6 & Task 2.3 Windows File Association & Launch Routing', () => {
       expect(parseDeepLinkTS('mereth://document').valid).toBe(false);
     });
 
+    it.each([
+      'mereth://document/..%2F..%2Fetc',
+      'mereth://document/C:%5Cbook.pdf',
+      'mereth://document/a/b',
+      'mereth://note/..',
+      'mereth://note/a b',
+      `mereth://note/${'a'.repeat(129)}`,
+      'mereth://document/doc-1?annotation=../x',
+    ])('rejects an unsafe target in %s', (url) => {
+      expect(parseDeepLinkTS(url).valid).toBe(false);
+    });
+
+    it('never takes a file path from a command line that carries a link', () => {
+      const route = routeSingleInstanceLaunch(['mereth-reader.exe', 'mereth://bad', '\\\\host\\share\\a.pdf']);
+      expect(route.action).toBe('reject');
+      expect(route.targetDocumentPath).toBeNull();
+    });
+
     it('routes single instance launch arguments with deep link URIs', () => {
       const args = ['mereth-reader.exe', 'mereth://document/doc-sample-1?page=8'];
       const route = routeSingleInstanceLaunch(args);

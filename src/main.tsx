@@ -198,7 +198,7 @@ import { ReturnToSourceBar } from "./components/ReturnToSourceBar";
 import { useSourceJump } from "./hooks/useSourceJump";
 import type { SourceFocus } from "./utils/annotationFocus";
 import { renderMarkdownToHtml } from "./utils/markdownRenderer";
-import { resolveDeepLinkUiAction } from "./utils/deepLinkRouter";
+import { checkDeepLinkTarget, resolveDeepLinkUiAction, type DeepLinkUiAction } from "./utils/deepLinkRouter";
 import { ExportModal, type ExportFormat } from "./components/ExportModal";
 import type { ExportSelection } from "./utils/exportJob";
 import { SettingsTemplates } from "./components/SettingsTemplates";
@@ -472,24 +472,43 @@ export function App() {
     }
 
     const dl = payload.deep_link ?? payload.deepLink;
-    if (dl) {
-      const action = resolveDeepLinkUiAction(dl);
-      if (action.destination === "reader") {
-        setDestination("reader");
-        jumpToSource({
-          documentId: action.documentId ?? "",
-          annotationId: action.annotationId,
-          page: action.page,
-          returnTo: null,
-        });
-      } else if (action.destination === "notes") {
-        setSelectedNoteId(action.noteId ?? null);
-        setDestination("knowledge");
-      } else if (action.destination === "review") {
-        setSelectedReviewPromptId(action.reviewPromptId ?? null);
-        setDestination("review");
-      }
+    if (dl) void followDeepLink(resolveDeepLinkUiAction(dl));
+  };
+
+  // Only the newest link may navigate once its target has been looked up.
+  const deepLinkRequestRef = useRef(0);
+  // Remounts the target view, so that following the same link again reselects it.
+  const [linkNonce, setLinkNonce] = useState(0);
+
+  const followDeepLink = async (requested: DeepLinkUiAction) => {
+    const request = ++deepLinkRequestRef.current;
+    const { action, message } = await checkDeepLinkTarget(requested, {
+      documents: documentsRef.current,
+      removedDocuments: removedDocumentsRef.current,
+      getAnnotation: (id) => invoke<AnnotationRecord | null>("db_get_annotation", { id }),
+      getNote: (id) => invoke<{ deleted_at: string | null } | null>("db_get_note", { id }),
+      getReviewPrompt: (id) => invoke<object | null>("db_get_review_prompt", { id }),
+    });
+    if (request !== deepLinkRequestRef.current) return;
+    if (action?.destination === "reader") {
+      setDestination("reader");
+      jumpToSource({
+        documentId: action.documentId ?? "",
+        annotationId: action.annotationId,
+        page: action.page,
+        returnTo: null,
+      });
+    } else if (action?.destination === "notes") {
+      setSelectedNoteId(action.noteId ?? null);
+      setLinkNonce((nonce) => nonce + 1);
+      setDestination("knowledge");
+    } else if (action?.destination === "review") {
+      setSelectedReviewPromptId(action.reviewPromptId ?? null);
+      setLinkNonce((nonce) => nonce + 1);
+      setDestination("review");
     }
+    // Last: opening a document clears the previous error.
+    setOperationError(message);
   };
 
   // Long-lived listeners call through this ref to reach the current handler.
@@ -1901,6 +1920,7 @@ export function App() {
         )}
         {destination === "knowledge" && (
           <NotesView
+            key={linkNonce}
             initialSelectedNoteId={selectedNoteId}
             documents={[...documents, ...removedDocuments]}
             palette={palette}
@@ -1915,6 +1935,7 @@ export function App() {
         )}
         {destination === "review" && (
           <ReviewView
+            key={linkNonce}
             initialPromptId={selectedReviewPromptId}
             reviewPreferences={reviewPreferences}
             onOpenSettings={() => setDestination("settings")}

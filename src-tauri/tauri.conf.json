@@ -48,6 +48,7 @@
     }
   },
   "plugins": {
+    "deep-link": { "desktop": { "schemes": ["mereth"] } },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMyMTRDQzRBQ0U4NjYzNgpSV1EyWnVpc3hFd2hBd2JXd2djRTRPMVdEWDJKNEZhc0RYOWd6ejM0VExicklIeUZMRU1LRmRLeQo=",
       "endpoints": ["https://github.com/roshanmishra86/Mereth-Reader/releases/latest/download/latest.json"],

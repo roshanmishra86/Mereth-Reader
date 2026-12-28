@@ -487,7 +487,11 @@ fn document_link(document_id: &str, page_index: i64, annotation_id: Option<&str>
     let annotation = annotation_id
         .map(|id| format!("&annotation={id}"))
         .unwrap_or_default();
-    format!("mereth://document/{document_id}?page={page_index}{annotation}")
+    // Links carry the 1-based physical page.
+    format!(
+        "mereth://document/{document_id}?page={}{annotation}",
+        page_index + 1
+    )
 }
 
 /// Includes books removed from the library, which keep their annotations.

@@ -149,6 +149,6 @@ export function evidenceComment(stored: StoredTemplates, annotation: TemplateAnn
     citation_formatted: formatCitation(book.author ?? undefined, undefined, pageLabel, book.title),
     color_label: colorLabel,
     tags: annotation.tags,
-    mereth_annotation_url: buildMerethDeepLink('document', book.id, { page: annotation.page_index, annotation: annotation.id }),
+    mereth_annotation_url: buildMerethDeepLink('document', book.id, { page: annotation.page_index + 1, annotation: annotation.id }),
   }).trim();
 }

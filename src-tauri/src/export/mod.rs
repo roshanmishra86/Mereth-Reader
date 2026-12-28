@@ -245,7 +245,7 @@ mod tests {
             "**Colour:** Evidence (#8fb583)",
             "**Tags:** #finding",
             "**Annotation ID:** `ann-1`",
-            "mereth://document/doc-1?page=0&annotation=ann-1",
+            "mereth://document/doc-1?page=1&annotation=ann-1",
         ] {
             assert!(source.contains(expected), "{expected} missing:\n{source}");
         }
