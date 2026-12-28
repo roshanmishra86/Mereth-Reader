@@ -6,8 +6,6 @@ on:
   schedule:
     - cron: '0 6 1 1,4,7,10 *'
   workflow_dispatch:
-  push:
-    branches: [v1/03-restore-drill]
 
 permissions:
   contents: read
