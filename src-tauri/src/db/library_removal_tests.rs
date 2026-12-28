@@ -524,7 +524,12 @@ fn failed_note_or_annotation_purge_keeps_rows_and_files() {
     assert_eq!(db_snapshot(&lib.db), before);
     assert!(asset.exists());
 
-    exec(&lib.db, "DROP TRIGGER fail_annotation");
+    // With no excerpt left showing the bitmap, the purge removes the file too.
+    exec(
+        &lib.db,
+        "DROP TRIGGER fail_annotation;
+         DELETE FROM evidence_blocks WHERE id = 'e2';",
+    );
     lib.db.purge_annotation(lib.app.path(), "a2").unwrap();
     assert!(!asset.exists());
     assert_eq!(count(&lib.db, "review_prompts WHERE id = 'annotation'"), 0);
