@@ -192,6 +192,9 @@ import { createDefaultNoteRecord, quickNoteTitle, isAutoDerivedTitle, type NoteR
 import { AutosaveCoordinator, flushAllPendingSaves, getRecoverableDraft, registerPendingSaveHandler } from "./utils/noteRevisions";
 import { QuickNoteComposer } from "./components/QuickNoteComposer";
 import { SessionSynthesisModal } from "./components/SessionSynthesisModal";
+import { ReturnToSourceBar } from "./components/ReturnToSourceBar";
+import { useSourceJump } from "./hooks/useSourceJump";
+import type { SourceFocus } from "./utils/annotationFocus";
 import { renderMarkdownToHtml } from "./utils/markdownRenderer";
 import { resolveDeepLinkUiAction } from "./utils/deepLinkRouter";
 import { ExportModal, type ExportFormat } from "./components/ExportModal";
@@ -468,17 +471,12 @@ export function App() {
       const action = resolveDeepLinkUiAction(dl);
       if (action.destination === "reader") {
         setDestination("reader");
-        const found = documentsRef.current.find((d) => d.id === action.documentId);
-        if (found) {
-          openDocument(found);
-        }
-        if (action.page) {
-          setTargetPage(action.page);
-        }
-        const annotId = action.annotationId;
-        if (annotId) {
-          setSelected(annotId);
-        }
+        jumpToSource({
+          documentId: action.documentId ?? "",
+          annotationId: action.annotationId,
+          page: action.page,
+          returnTo: null,
+        });
       } else if (action.destination === "notes") {
         setSelectedNoteId(action.noteId ?? null);
         setDestination("knowledge");
@@ -497,15 +495,12 @@ export function App() {
   const [selectedReviewPromptId, setSelectedReviewPromptId] = useState<string | null>(null);
 
   const handleNavigateToSource = (block: EvidenceBlockRecord) => {
-    const doc = documents.find((d) => d.id === block.document_id);
-    if (doc) {
-      openDocument(doc);
-      setTargetPage(Number(block.page_index) + 1);
-      if (block.annotation_id) {
-        setSelected(block.annotation_id);
-      }
-      setDestination("reader");
-    }
+    jumpToSource({
+      documentId: block.document_id ?? "",
+      annotationId: block.annotation_id,
+      page: Number(block.page_index) + 1,
+      returnTo: { kind: "note", noteId: block.note_id },
+    });
   };
 
   const handleAddAnnotationToNote = async (annotation: AnnotationRecord) => {
@@ -937,6 +932,30 @@ export function App() {
     activeDocumentRef.current = activeDocument;
   }, [activeDocument]);
 
+  // The document that is open or being opened.
+  const requestedDocumentIdRef = useRef<string | null>(null);
+
+  const { jump: jumpToSource, focus: sourceFocus, clearFocus: clearSourceFocus, returnState, clearReturn } = useSourceJump({
+    findDocument: (id) => documentsRef.current.find((d) => d.id === id),
+    currentDocumentId: () =>
+      activeDocumentRef.current?.id === requestedDocumentIdRef.current ? requestedDocumentIdRef.current : null,
+    openDocument: (doc) => void openDocument(doc),
+    showReader: () => setDestination("reader"),
+    setSelected,
+    setTargetPage,
+  });
+
+  const followReturn = () => {
+    if (!returnState) return;
+    if (returnState.target.kind === "note") {
+      setSelectedNoteId(returnState.target.noteId);
+      setDestination("knowledge");
+    } else {
+      setDestination("review");
+    }
+    clearReturn();
+  };
+
   async function openDocument(doc: DocumentRecord) {
     // Task 2.9 gate mark (dev-only) so the in-app driver can attribute timing.
     perfMark(`open.document:${doc.id}`);
@@ -946,6 +965,7 @@ export function App() {
     // newer document's session and the debounced save effect cannot persist one
     // document's page/zoom into another's session row.
     const openRequestId = ++openDocumentRequestId.current;
+    requestedDocumentIdRef.current = doc.id;
     setReaderReadyOpen(null);
     // Clear document-scoped state synchronously. No annotation action can see
     // a version or selection inherited from the previous PDF while hydration
@@ -962,11 +982,6 @@ export function App() {
     setReanchorDecision(null);
     setReanchorSummary(null);
     setOperationError(null);
-    // Whether this open switches documents — only then is the previous
-    // document's selection cleared (a deep link re-opening the SAME document
-    // keeps its annotation selection).
-    const switchingDocument = activeDocumentRef.current?.id !== doc.id;
-
     let fileExists = true;
     try {
       fileExists = await invoke<boolean>("verify_document_file_exists", { documentId: doc.id });
@@ -1093,10 +1108,6 @@ export function App() {
       setTrashedAnnotations([]);
     }
 
-    // A fresh open never shows the previous document's selection.
-    if (openRequestId !== openDocumentRequestId.current) return;
-    if (switchingDocument) setSelected("");
-
     // The text-extraction job for the active document is managed by the
     // `activeDocument?.id` effect below, so every open path (library click,
     // launch route, import-complete, deep link) keeps the jobs drawer honest
@@ -1105,6 +1116,7 @@ export function App() {
 
   function closeActiveDocument() {
     openDocumentRequestId.current += 1;
+    requestedDocumentIdRef.current = null;
     if (activeDocumentRef.current) evictPdfDocument(activeDocumentRef.current.id);
     setActiveDocument(null);
     setActiveSession(null);
@@ -1686,7 +1698,7 @@ export function App() {
             <button
               className={destination === id ? "rail-item active" : "rail-item"}
               key={id}
-              onClick={() => setDestination(id)}
+              onClick={() => { clearReturn(); setDestination(id); }}
               title={label}
               aria-label={label}
               aria-current={destination === id ? "page" : undefined}
@@ -1717,6 +1729,9 @@ export function App() {
               Return to Review
             </button>
           </div>
+        )}
+        {destination === "reader" && returnState && returnState.documentId === activeDocument?.id && (
+          <ReturnToSourceBar target={returnState.target} onReturn={followReturn} onDismiss={clearReturn} />
         )}
         {destination === "reader" && (
           <>
@@ -1767,7 +1782,13 @@ export function App() {
                 onPurgeAnnotation={handlePurgeAnnotation}
                 onUndoAnnotation={handleUndoAnnotation}
                 undoCount={undoCount}
-                onJumpToAnnotation={(pageIndex) => setTargetPage(pageIndex + 1)}
+                onJumpToAnnotation={(annotation) => jumpToSource({
+                  documentId: activeDocument.id,
+                  annotationId: annotation.id,
+                  page: annotation.page_index + 1,
+                })}
+                sourceFocus={sourceFocus?.documentId === activeDocument.id ? sourceFocus : null}
+                onSourceFocusConsumed={clearSourceFocus}
                 scannedPdfBannerVisible={scannedPdfBannerVisible}
                 versionMismatchBannerVisible={versionMismatchBannerVisible}
                 versionStatus={versionStatus}
@@ -1839,25 +1860,24 @@ export function App() {
             onOpenReader={() => setDestination("reader")}
             onLinkAnnotation={(annotation) => void handleAddAnnotationToNote(annotation)}
             onRememberAnnotation={handleRememberAnnotation}
-            onOpenAnnotation={(annotation) => {
-              setSelected(annotation.id);
-              setTargetPage(annotation.page_index + 1);
-              setDestination("reader");
-            }}
+            onOpenAnnotation={(annotation) => jumpToSource({
+              documentId: annotation.document_id,
+              annotationId: annotation.id,
+              page: annotation.page_index + 1,
+              returnTo: null,
+            })}
           />
         )}
         {destination === "knowledge" && (
           <NotesView
             initialSelectedNoteId={selectedNoteId}
             onNavigateToSource={handleNavigateToSource}
-            onNavigateToAnnotation={(annotation) => {
-              const doc = documents.find((item) => item.id === annotation.document_id);
-              if (!doc) return;
-              openDocument(doc);
-              setSelected(annotation.id);
-              setTargetPage(annotation.page_index + 1);
-              setDestination("reader");
-            }}
+            onNavigateToAnnotation={(annotation, noteId) => jumpToSource({
+              documentId: annotation.document_id,
+              annotationId: annotation.id,
+              page: annotation.page_index + 1,
+              returnTo: noteId ? { kind: "note", noteId } : null,
+            })}
           />
         )}
         {destination === "review" && (
@@ -1865,14 +1885,12 @@ export function App() {
             initialPromptId={selectedReviewPromptId}
             reviewPreferences={reviewPreferences}
             onOpenSettings={() => setDestination("settings")}
-            onNavigateToAnnotation={(annotation) => {
-              const doc = documents.find((item) => item.id === annotation.document_id);
-              if (!doc) return;
-              openDocument(doc);
-              setSelected(annotation.id);
-              setTargetPage(annotation.page_index + 1);
-              setDestination("reader");
-            }}
+            onNavigateToAnnotation={(annotation) => jumpToSource({
+              documentId: annotation.document_id,
+              annotationId: annotation.id,
+              page: annotation.page_index + 1,
+              returnTo: { kind: "review" },
+            })}
             onNavigateToNote={(noteId) => {
               setSelectedNoteId(noteId);
               setDestination("knowledge");
@@ -1989,7 +2007,10 @@ export type ReaderProps = {
   onPurgeAnnotation: (id: string) => Promise<void>;
   onUndoAnnotation: () => Promise<void>;
   undoCount: number;
-  onJumpToAnnotation?: (pageIndex: number) => void;
+  onJumpToAnnotation?: (annotation: AnnotationRecord) => void;
+  /** A source link to centre once the reader can (FR-10.2). */
+  sourceFocus?: SourceFocus | null;
+  onSourceFocusConsumed?: () => void;
   scannedPdfBannerVisible?: boolean;
   versionMismatchBannerVisible?: boolean;
   versionStatus?: VersionCheckResult["status"] | null;
@@ -2753,6 +2774,22 @@ function Reader(props: ReaderProps) {
       props.onTargetPageConsumed?.();
     }
   }, [props.targetPage]);
+
+  const [canvasFocus, setCanvasFocus] = useState<SourceFocus | null>(null);
+  const clearCanvasFocus = useCallback(() => setCanvasFocus(null), []);
+
+  // Declared after the targetPage effect. The page command and the focus reach
+  // the canvas in one render, where the centring runs last.
+  useEffect(() => {
+    const request = props.sourceFocus;
+    if (!request) return;
+    const annotation = props.annotationsList.find((item) => item.id === request.annotationId);
+    const page = annotation ? annotation.page_index + 1 : request.page;
+    if (!page) return;
+    handlePageChange(page);
+    setCanvasFocus(request);
+    props.onSourceFocusConsumed?.();
+  }, [props.sourceFocus?.nonce, props.annotationsList]);
 
   const handlePageChange = (newPage: number, recordHistory = true) => {
     const validPage = Math.max(1, Math.min(newPage, totalPages));
@@ -3550,6 +3587,8 @@ function Reader(props: ReaderProps) {
                 annotationsByPage={annotationsByPage}
                 annotationAssets={annotationAssets}
                 selectedAnnotationId={props.selected}
+                focusRequest={canvasFocus}
+                onFocusHandled={clearCanvasFocus}
                 palette={props.palette}
                 onSelectAnnotation={(id) => {
                   props.setSelected(id);
@@ -3865,7 +3904,7 @@ export function RightPane(props: ReaderProps) {
     const item = filteredList[index];
     if (!item) return;
     props.setSelected(item.id);
-    props.onJumpToAnnotation?.(item.page_index);
+    props.onJumpToAnnotation?.(item);
   };
   const patchFilters = (patch: Partial<AnnotationFilters>) =>
     setAnnotationFilters((prev) => ({ ...prev, ...patch }));
@@ -4081,7 +4120,7 @@ export function RightPane(props: ReaderProps) {
                   onClick={() => {
                     props.setSelected(props.selected === item.id ? '' : item.id);
                     props.setRightTab('annotations');
-                    if (props.selected !== item.id) props.onJumpToAnnotation?.(item.page_index);
+                    if (props.selected !== item.id) props.onJumpToAnnotation?.(item);
                   }}
                   title={item.annotation_type === 'comment' ? item.comment : item.quote || paletteLabelFor(item.color, props.palette)}
                 >

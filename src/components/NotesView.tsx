@@ -34,7 +34,8 @@ import { EmptyState } from './EmptyState';
 export interface NotesViewProps {
   initialSelectedNoteId?: string | null;
   onNavigateToSource?: (block: EvidenceBlockRecord) => void;
-  onNavigateToAnnotation?: (annotation: AnnotationRecord) => void;
+  /** `noteId` is the note the link was followed from. */
+  onNavigateToAnnotation?: (annotation: AnnotationRecord, noteId: string | null) => void;
 }
 
 export const NotesView: React.FC<NotesViewProps> = ({
@@ -403,7 +404,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const handleOpenAnnotation = useCallback(async (annotation: AnnotationRecord) => {
     if (annotation.document_id) {
-      onNavigateToAnnotation?.(annotation);
+      onNavigateToAnnotation?.(annotation, activeNoteId);
       return;
     }
     try {
@@ -411,12 +412,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
       const match = all.find((a) => a.id === annotation.id);
       if (match) {
         setLinkableAnnotations(all);
-        onNavigateToAnnotation?.(match);
+        onNavigateToAnnotation?.(match, activeNoteId);
       }
     } catch (err) {
       console.error('Failed to resolve annotation link:', err);
     }
-  }, [onNavigateToAnnotation]);
+  }, [onNavigateToAnnotation, activeNoteId]);
 
   const handleRestoreRevision = async (noteId: string, revisionNumber: number) => {
     try {

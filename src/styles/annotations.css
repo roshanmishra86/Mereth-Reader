@@ -40,6 +40,33 @@
   outline-offset: 1px;
 }
 
+/* Brief emphasis after following a source link (FR-10.2). The outline is the
+   whole cue when motion is reduced; the pulse only adds to it. */
+.annotation-overlay.emphasized .annotation-rect,
+.annotation-area.emphasized,
+.annotation-pin.emphasized,
+.annotation-bookmark.emphasized span {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+  animation: annotation-emphasis 0.8s ease-in-out 3;
+}
+
+@keyframes annotation-emphasis {
+  50% { outline-offset: 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .annotation-overlay.emphasized .annotation-rect,
+  .annotation-area.emphasized,
+  .annotation-pin.emphasized,
+  .annotation-bookmark.emphasized span { animation: none; }
+}
+
+:root[data-reduced-motion="true"] .annotation-overlay.emphasized .annotation-rect,
+:root[data-reduced-motion="true"] .annotation-area.emphasized,
+:root[data-reduced-motion="true"] .annotation-pin.emphasized,
+:root[data-reduced-motion="true"] .annotation-bookmark.emphasized span { animation: none; }
+
 /* Annotation workspace: list-only at rest, two ruled columns over the page on selection. */
 .reader-layout { position: relative; }
 .right-pane.detail-open { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(840px, calc(100% - 180px)); }
