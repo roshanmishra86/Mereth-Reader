@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback, useDeferredValue, useRef } from 'react';
 import { NoteRecord, NoteType, createDefaultNoteRecord, NoteRevisionRecord } from '../utils/notesTypes';
 import type { EvidenceBlockRecord } from '../utils/evidenceTypes';
-import type { AnnotationRecord } from '../utils/annotationTypes';
+import type { AnnotationRecord, PaletteEntry } from '../utils/annotationTypes';
+import type { DocumentRecord } from '../utils/pdfImport';
 import { loadAllAnnotations } from '../utils/annotationIo';
 import { searchNotes, filterSearchResultsByRole, roleLabel, TextRole, NoteSearchResult } from '../utils/noteSearch';
 import {
@@ -33,6 +34,8 @@ import { EmptyState } from './EmptyState';
 
 export interface NotesViewProps {
   initialSelectedNoteId?: string | null;
+  documents?: DocumentRecord[];
+  palette?: PaletteEntry[];
   onNavigateToSource?: (block: EvidenceBlockRecord) => void;
   /** `noteId` is the note the link was followed from. */
   onNavigateToAnnotation?: (annotation: AnnotationRecord, noteId: string | null) => void;
@@ -40,6 +43,8 @@ export interface NotesViewProps {
 
 export const NotesView: React.FC<NotesViewProps> = ({
   initialSelectedNoteId,
+  documents,
+  palette,
   onNavigateToSource,
   onNavigateToAnnotation,
 }) => {
@@ -61,9 +66,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'read' | 'edit'>('read');
   const [showDetailsSidebar, setShowDetailsSidebar] = useState(false);
-  const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false);
-  const [editingCommentBlockId, setEditingCommentBlockId] = useState<string | null>(null);
-  const [commentDraft, setCommentDraft] = useState('');
 
   const [promptModalOpen, setPromptModalOpen] = useState(false);
   const [promptSourceContext, setPromptSourceContext] = useState<{
@@ -548,6 +550,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
             revisions={revisions}
             onRestoreRevision={handleRestoreRevision}
             evidenceBlocks={evidenceBlocks}
+            documents={documents}
+            palette={palette}
             backlinks={backlinks}
             onSave={handleSaveNote}
             onPromoteScratch={handlePromoteScratch}
@@ -583,110 +587,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
         <header><b>Note details</b></header>
         {activeNote ? <>
           <section><h3>Spaced repetition</h3><div className="review-state-card"><b>Ready when you are</b><p>{activeNote.note_type === 'concept' ? 'Create or manage review prompts for this knowledge note.' : 'Promote this note to a concept before scheduling review.'}</p><button className="button compact" onClick={() => handleRememberNote(activeNote)}>Add to Review</button></div></section>
-          <section>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '9px' }}>
-              <h3 style={{ margin: 0 }}>
-                Sources <span>({evidenceBlocks.length})</span>
-              </h3>
-              {evidenceBlocks.length > 0 && (
-                <button
-                  type="button"
-                  className="button compact"
-                  style={{ fontSize: '9px', padding: '1px 6px' }}
-                  onClick={() => setIsSourcesCollapsed((prev) => !prev)}
-                  aria-expanded={!isSourcesCollapsed}
-                  aria-controls="knowledge-source-list"
-                >
-                  {isSourcesCollapsed ? 'Expand' : 'Collapse'}
-                </button>
-              )}
-            </div>
-            {!isSourcesCollapsed && (
-              <div id="knowledge-source-list" className="knowledge-source-list">
-                {evidenceBlocks.map((block) => (
-                  <div key={block.id} className="knowledge-source-card" data-testid={`knowledge-source-item-${block.id}`}>
-                    <button
-                      type="button"
-                      className="knowledge-source-jump"
-                      onClick={() => onNavigateToSource?.(block)}
-                      disabled={!block.document_id}
-                      title={block.document_id ? 'Jump to source in document' : 'Source book deleted'}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', width: '100%' }}>
-                        <b>{block.document_id ? 'Linked PDF source' : 'Source book deleted'}</b>
-                        <small>p. {block.page_label}{block.document_id ? ' ↗' : ''}</small>
-                      </div>
-                      {!block.document_id && block.source_title && <small>{block.source_title}</small>}
-                      <q>{block.quote || 'Linked source'}</q>
-                    </button>
-
-                    {editingCommentBlockId === block.id ? (
-                      <div className="knowledge-source-comment-editor" style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
-                        <textarea
-                          aria-label="Edit evidence comment"
-                          value={commentDraft}
-                          onChange={(e) => setCommentDraft(e.target.value)}
-                          placeholder="Add a note or interpretation..."
-                          rows={2}
-                          style={{ width: '100%', fontSize: '10px', padding: '4px', resize: 'vertical' }}
-                          autoFocus
-                        />
-                        <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end' }}>
-                          <button
-                            type="button"
-                            className="button compact"
-                            style={{ fontSize: '9px', padding: '1px 6px' }}
-                            onClick={() => setEditingCommentBlockId(null)}
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            className="button compact primary"
-                            style={{ fontSize: '9px', padding: '1px 6px' }}
-                            onClick={async () => {
-                              await handleUpdateEvidenceComment(block.id, commentDraft);
-                              setEditingCommentBlockId(null);
-                            }}
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {block.user_comment && (
-                          <p className="knowledge-source-comment">{block.user_comment}</p>
-                        )}
-                        <div className="knowledge-source-actions">
-                          <button
-                            type="button"
-                            className="button compact"
-                            onClick={() => {
-                              setEditingCommentBlockId(block.id);
-                              setCommentDraft(block.user_comment || '');
-                            }}
-                            title={block.user_comment ? 'Edit user comment' : 'Add user comment'}
-                          >
-                            {block.user_comment ? 'Edit Note' : '+ Note'}
-                          </button>
-                          <button
-                            type="button"
-                            className="button compact"
-                            onClick={() => handleRememberEvidence(block)}
-                            title="Create review prompt from this evidence"
-                          >
-                            Remember
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
-                {evidenceBlocks.length === 0 && <p>No annotations linked yet.</p>}
-              </div>
-            )}
-          </section>
           <section className="knowledge-relationships"><h3>Related notes</h3><p className="relationship-help">Connect interpretations across sources. Link direction stays visible so you can follow an argument in either direction.</p><label><span>Link this note to</span><div><select value={relatedNoteId} onChange={(event) => setRelatedNoteId(event.target.value)}><option value="">Choose a knowledge note…</option>{availableRelatedNotes.map((note) => <option key={note.id} value={note.id}>{note.title || 'Untitled note'}</option>)}</select><button className="button compact" disabled={!relatedNoteId} onClick={() => void handleLinkRelatedNote()}>Add link</button></div></label><div className="relationship-group"><b>This note references <small>{forwardLinks.filter((link) => link.target_note_id).length}</small></b>{forwardLinks.filter((link) => link.target_note_id).map((link) => { const target = link.target_note_id ? noteById.get(link.target_note_id) : null; return target ? <button key={link.id} onClick={() => openLinkedNote(target.id)}><span>{target.title || 'Untitled note'}</span><small>Open referenced note →</small></button> : null; })}{forwardLinks.every((link) => !link.target_note_id) && <p>No note references yet.</p>}</div><div className="relationship-group"><b>Referenced by <small>{backlinks.length}</small></b>{backlinks.map((link) => <button key={link.link_id} onClick={() => openLinkedNote(link.source_note_id)}><span>{link.source_note_title || 'Untitled note'}</span><small>{link.source_note_type} note points here ←</small></button>)}{backlinks.length === 0 && <p>No other notes point here yet.</p>}</div></section>
           <section><h3>Properties</h3><dl><div><dt>Type</dt><dd>{activeNote.note_type} note</dd></div><div><dt>Created</dt><dd>{new Date(activeNote.created_at).toLocaleDateString()}</dd></div><div><dt>Updated</dt><dd>{new Date(activeNote.updated_at).toLocaleDateString()}</dd></div><div><dt>Linked notes</dt><dd>{forwardLinks.filter((link) => link.target_note_id).length + backlinks.length}</dd></div></dl></section>
           {activeNote.deleted_at ? (

@@ -76,7 +76,7 @@ async function followSourceFromNote() {
   await waitFor(() => expect(invoke.mock.calls.some(([c]) => c === 'db_get_jobs')).toBe(true));
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: 'Knowledge' }));
-  const link = await screen.findByTitle('Jump to source in document');
+  const link = await screen.findByRole('button', { name: /Open in Document/ });
   await act(async () => { fireEvent.click(link); });
 }
 
