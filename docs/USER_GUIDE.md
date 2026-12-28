@@ -160,7 +160,7 @@ Mereth Reader fights the **"Collector's Fallacy"** through **Deliberate Active R
 ## 6. Data Ownership, Backups & Privacy
 
 - **Local-first:** Mereth requires no account. Reading, notes, annotations, and review are designed for local use; update checks may use the network when configured. No product telemetry is intended.
-- **Non-Destructive by Default:** Annotations, crops, notes, and schedules are stored in the application database. Annotated-PDF copy export is not currently available. Keep separate backups of original PDFs and research data.
+- **Non-Destructive by Default:** Annotations, crops, notes, and schedules are stored in the application database. Annotated-PDF copy export writes a new file for the open book, with highlights, underlines, areas and comments, and a `.mereth.json` manifest beside it. Password-protected PDFs cannot be exported this way. Keep separate backups of original PDFs and research data.
 - **Data Portability:**  
   - Export notes as standard **Markdown packages** with local images and YAML frontmatter (compatible with Obsidian, Logseq, and Foam).
   - Create **JSON backups** and use the restore flow. A packaged clean-profile restore has not been validated.

@@ -197,6 +197,7 @@ import { DiagnosticExportModal } from "./components/DiagnosticExportModal";
 import { buildDiagnosticReport } from "./utils/diagnosticExport";
 import { DestinationConflictModal } from "./components/DestinationConflictModal";
 import { chooseNativeExportDestination } from "./utils/nativeExportDestination";
+import { exportAnnotatedCopy } from "./utils/annotatedExport";
 import { SettingsUpdates, UpdateConsentDialog, UpdateToast, useUpdateCenter, type UpdateCenterModel } from './components/UpdateCenter';
 import { pendingWork } from './utils/pendingWork';
 import {
@@ -1847,6 +1848,7 @@ export function App() {
         )}
         {destination === "settings" && (
           <SettingsView
+            openBook={activeDocument}
             appearance={appearance}
             onUpdateAppearance={handleUpdateAppearance}
             palette={palette}
@@ -5191,6 +5193,7 @@ export function SettingsView({
   reviewPreferences,
   onUpdateReviewPreferences,
   onBackupRestored,
+  openBook,
 }: {
   appearance: AppearancePreferences;
   onUpdateAppearance: <K extends keyof AppearancePreferences>(
@@ -5203,6 +5206,7 @@ export function SettingsView({
   reviewPreferences: ReviewQueuePreferences;
   onUpdateReviewPreferences: (preferences: ReviewQueuePreferences) => void;
   onBackupRestored?: () => Promise<void>;
+  openBook?: DocumentRecord | null;
 }) {
   const [settingTab, setSettingTab] = useState<'privacy' | 'updates' | 'shortcuts' | 'appearance' | 'annotations' | 'review' | 'export'>('privacy');
   const [exportOpen, setExportOpen] = useState(false);
@@ -5256,7 +5260,12 @@ export function SettingsView({
     } else if (format === 'review_tsv') {
       await invoke('db_export_review_csv', { destinationFile: destination, delimiter: '\t', approvedFingerprint });
     } else {
-      throw new Error('Annotated PDF copy export is not connected to a native writer in this build.');
+      if (!openBook) throw new Error('Open a book first.');
+      const { embedded, skipped } = await exportAnnotatedCopy({
+        source: openBook, destination, approvedFingerprint, palette,
+      });
+      setExportStatus(`Export completed: ${destination}. ${embedded} annotations embedded${skipped ? `, ${skipped} listed only in the manifest` : ''}.`);
+      return;
     }
     setExportStatus(`Export completed: ${destination}`);
   };
@@ -5419,7 +5428,7 @@ export function SettingsView({
             <button className="wide-action" disabled={!backupJson.trim()} onClick={() => setRestoreOpen(true)}>Preview restore</button>
             {exportWriting && <p role="status">Exporting…</p>}
             {exportStatus && <p role="status">{exportStatus}</p>}
-            <ExportModal isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={runExport} onChooseDestination={chooseNativeExportDestination} />
+            <ExportModal annotatedTitle={openBook?.title} isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={runExport} onChooseDestination={chooseNativeExportDestination} />
             <DiagnosticExportModal
               isOpen={diagnosticsOpen}
               onClose={() => setDiagnosticsOpen(false)}

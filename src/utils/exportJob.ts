@@ -1,7 +1,6 @@
 export type ExportFormat = 'markdown' | 'json_backup' | 'review_csv' | 'review_tsv' | 'annotated_pdf';
 
 export type ExportDestinationKind = 'directory' | 'file';
-export type ExportCapability = 'ready' | 'native_writer_required';
 
 export interface ExportDefinition {
   format: ExportFormat;
@@ -10,7 +9,6 @@ export interface ExportDefinition {
   destinationKind: ExportDestinationKind;
   defaultFileName?: string;
   extensions?: readonly string[];
-  capability: ExportCapability;
 }
 
 export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
@@ -19,7 +17,6 @@ export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
     label: 'Markdown package',
     description: 'Notes, sources, assets, reviews, and a manifest readable without Mereth.',
     destinationKind: 'directory',
-    capability: 'ready',
   },
   {
     format: 'json_backup',
@@ -28,7 +25,6 @@ export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
     destinationKind: 'file',
     defaultFileName: 'mereth-backup.json',
     extensions: ['json'],
-    capability: 'ready',
   },
   {
     format: 'review_csv',
@@ -37,7 +33,6 @@ export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
     destinationKind: 'file',
     defaultFileName: 'mereth-review-prompts.csv',
     extensions: ['csv'],
-    capability: 'ready',
   },
   {
     format: 'review_tsv',
@@ -46,16 +41,14 @@ export const EXPORT_DEFINITIONS: readonly ExportDefinition[] = [
     destinationKind: 'file',
     defaultFileName: 'mereth-review-prompts.tsv',
     extensions: ['tsv'],
-    capability: 'ready',
   },
   {
     format: 'annotated_pdf',
     label: 'Annotated PDF copy',
-    description: 'A separate PDF copy with supported highlights and area annotations; it never replaces the source PDF.',
+    description: 'A new PDF with your highlights, underlines, areas and comments, plus a manifest file. The original is not changed.',
     destinationKind: 'file',
     defaultFileName: 'annotated-copy.pdf',
     extensions: ['pdf'],
-    capability: 'native_writer_required',
   },
 ] as const;
 
@@ -81,10 +74,4 @@ export function exportProgressFor(stage: ExportProgressStage): ExportProgress {
     failed: 'Export failed.',
   };
   return { stage, message: message[stage] };
-}
-
-export function nativeWriterUnavailableMessage(format: ExportFormat): string | null {
-  return getExportDefinition(format).capability === 'native_writer_required'
-    ? 'Annotated PDF copy export is not connected to a native writer in this build. No destination was selected and no source PDF was changed.'
-    : null;
 }
