@@ -16,6 +16,7 @@ import {
 } from "./utils/pdfUtils";
 import { DocumentRecord, OwnershipMode } from "./utils/pdfImport";
 import { registerPdf } from "./utils/pdfRegistration";
+import { fillEmbeddedMetadata } from "./utils/documentMetadata";
 import { findSamePdf, inspectPdf } from "./utils/pdfInspection";
 import {
   loadPdfDocument,
@@ -1288,6 +1289,19 @@ export function App() {
     }
   };
 
+  // FR-7.4: every open route ends in the reader loading the PDF.
+  const handlePdfLoaded = (documentId: string, pdf: LoadedPdfInfo['doc']) => {
+    void fillEmbeddedMetadata(pdf, () => documentsRef.current.find((d) => d.id === documentId))
+      .then((patch) => {
+        if (!patch) return;
+        const apply = (doc: DocumentRecord) => (doc.id === documentId ? { ...doc, ...patch } : doc);
+        setDocuments((prev) => prev.map(apply));
+        setActiveDocument((doc) => (doc ? apply(doc) : doc));
+      })
+      // Reading is unaffected; the next open tries again.
+      .catch((error) => console.warn('Could not read the PDF metadata:', error));
+  };
+
   const handleUpdateCollections = (newCollections: CollectionItem[]) => {
     setCollections(newCollections);
   };
@@ -1757,6 +1771,7 @@ export function App() {
                 currentVersionId={currentVersionId}
                 versionHash={activeFileHash}
                 openGeneration={readerReadyOpen.generation}
+                onPdfLoaded={handlePdfLoaded}
                 trashedAnnotations={trashedAnnotations}
                 palette={palette}
                 onAnnotationCreated={handleAnnotationCreated}
@@ -1997,6 +2012,7 @@ export type ReaderProps = {
   reanchorDecision?: "reanchor" | "continue" | null;
   reanchorSummary?: { reanchored: number; detached: number } | null;
   activeDocumentJob?: BackgroundJob;
+  onPdfLoaded?: (documentId: string, pdf: LoadedPdfInfo['doc']) => void;
   onCancelJob?: (jobId: string) => void;
   onJobProgress?: (jobId: string, processedPages: number) => void;
   onJobFailed?: (jobId: string, error: string) => void;
@@ -2060,6 +2076,7 @@ function Reader(props: ReaderProps) {
     props.activeSession?.current_page || 1
   );
   const [quickNoteSource, setQuickNoteSource] = useState<QuickNoteSourceSnapshot | null>(null);
+  const pageLabelsRef = useRef<LoadedPdfInfo['pageLabels']>(undefined);
   const [quickNoteSaved, setQuickNoteSaved] = useState<{ pageLabel: string } | null>(null);
   const quickNoteToastTimeoutRef = useRef<number | null>(null);
 
@@ -2115,7 +2132,7 @@ function Reader(props: ReaderProps) {
       documentId: props.activeDocument.id,
       documentVersionId: props.currentVersionId,
       pageIndex: sourcePage - 1,
-      pageLabel: formatExtendedPageLabel(sourcePage, props.totalPages).displayLabel,
+      pageLabel: formatExtendedPageLabel(sourcePage, props.totalPages, pageLabelsRef.current).displayLabel,
       selectedQuote: selection,
       rectsJson,
     });
@@ -2186,6 +2203,7 @@ function Reader(props: ReaderProps) {
   // Document runtime: render-first load, then cancellable background text
   // extraction feeding search (FR-7.6).
   const [loadedPdf, setLoadedPdf] = useState<LoadedPdfInfo | null>(null);
+  pageLabelsRef.current = loadedPdf?.pageLabels;
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
   const [pageTexts, setPageTexts] = useState<PageTextContent[]>([]);
   const [indexedPageCount, setIndexedPageCount] = useState(0);
@@ -2346,6 +2364,7 @@ function Reader(props: ReaderProps) {
         if (info) {
           setLoadedPdf(info);
           perfMark("load.end");
+          props.onPdfLoaded?.(props.activeDocument.id, info.doc);
         } else {
           setPdfLoadFailed(true);
         }
@@ -3098,7 +3117,7 @@ function Reader(props: ReaderProps) {
       const ordered = extractOrderedText(items);
       const { prefix, suffix } = buildQuoteContext(ordered.text, quote);
       const textLayerChecksum = await computeTextLayerChecksum(ordered.text);
-      const pageLabel = formatExtendedPageLabel(popup.pageNumber, totalPages).displayLabel;
+      const pageLabel = formatExtendedPageLabel(popup.pageNumber, totalPages, loadedPdf?.pageLabels).displayLabel;
       const docId = props.activeDocument.id;
 
       if (type === "comment") {
@@ -3243,7 +3262,7 @@ function Reader(props: ReaderProps) {
         documentId: docId,
         documentVersionId: props.currentVersionId,
         pageIndex: pending.pageNumber - 1,
-        pageLabel: formatExtendedPageLabel(pending.pageNumber, totalPages).displayLabel,
+        pageLabel: formatExtendedPageLabel(pending.pageNumber, totalPages, loadedPdf?.pageLabels).displayLabel,
         rect: dragBoxToNormalized(box, pending.pageBox, rotation),
         caption: areaCaption.trim(),
         color: popupColor,
@@ -3327,7 +3346,7 @@ function Reader(props: ReaderProps) {
         const record = buildEmbeddedImportRecord({
           documentId: props.activeDocument.id,
           documentVersionId: props.currentVersionId,
-          pageLabel: formatExtendedPageLabel(preview.item.pageIndex + 1, totalPages).displayLabel,
+          pageLabel: formatExtendedPageLabel(preview.item.pageIndex + 1, totalPages, loadedPdf?.pageLabels).displayLabel,
           preview,
           palette: props.palette,
         });
@@ -3363,7 +3382,7 @@ function Reader(props: ReaderProps) {
         documentId: props.activeDocument.id,
         documentVersionId: props.currentVersionId,
         pageIndex: currentPage - 1,
-        pageLabel: formatExtendedPageLabel(currentPage, totalPages).displayLabel,
+        pageLabel: formatExtendedPageLabel(currentPage, totalPages, loadedPdf?.pageLabels).displayLabel,
       });
       await props.onAnnotationCreated(record);
     } catch {
@@ -3375,6 +3394,7 @@ function Reader(props: ReaderProps) {
     <>
       {!props.readingOnly && (
         <ReaderToolbar
+          customPageLabels={loadedPdf?.pageLabels}
           currentPage={currentPage}
           totalPages={totalPages}
           historyState={historyState}
@@ -3418,6 +3438,7 @@ function Reader(props: ReaderProps) {
           <>
             <LeftSidebar
               doc={loadedPdf?.doc}
+              customPageLabels={loadedPdf?.pageLabels}
               outlineNodes={outlineNodes}
               totalPages={totalPages}
               currentPage={currentPage}
@@ -3650,7 +3671,7 @@ function Reader(props: ReaderProps) {
         <EmbeddedImportModal
           previews={embeddedPreviews}
           importedSourceIds={embeddedImported}
-          pageLabelFor={(pageIndex) => formatExtendedPageLabel(pageIndex + 1, totalPages).displayLabel}
+          pageLabelFor={(pageIndex) => formatExtendedPageLabel(pageIndex + 1, totalPages, loadedPdf?.pageLabels).displayLabel}
           colorKeyFor={(preview) => matchPaletteKeyForRgb(preview.item.colorRgb, props.palette)}
           busy={embeddedImportBusy}
           onCancel={() => setEmbeddedImportOpen(false)}

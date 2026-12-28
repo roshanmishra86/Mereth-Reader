@@ -24,6 +24,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { PageTextContent, OutlineItem, PDFTextItem } from './pdfUtils';
 import { prioritizePageWindow } from './jobQueue';
 import { mapPdfJsAnnotationData, ParsedEmbeddedAnnotation } from './embeddedAnnotations';
+import type { PageLabelMapping } from './navigationUtils';
 
 // Configure worker using legacy worker build for cross-environment compatibility
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -146,6 +147,8 @@ export interface LoadedPdfInfo {
   doc: pdfjsLib.PDFDocumentProxy;
   numPages: number;
   outline: OutlineItem[];
+  /** Printed page labels that differ from the physical number (FR-8.1). */
+  pageLabels?: Record<number, PageLabelMapping>;
 }
 
 export interface PdfPageBaseSize {
@@ -157,6 +160,7 @@ interface CachedPdfEntry {
   doc: pdfjsLib.PDFDocumentProxy;
   loadingTask: pdfjsLib.PDFDocumentLoadingTask;
   outline: OutlineItem[];
+  pageLabels?: Record<number, PageLabelMapping>;
   pageTextCache: Map<number, string>;
   pageItemsCache: Map<number, PDFTextItem[]>;
   pageSizeCache: Map<number, PdfPageBaseSize>;
@@ -253,7 +257,7 @@ export async function loadPdfDocument(
   const cached = pdfDocCache.get(cacheKey);
   if (cached) {
     cached.lastUsed = Date.now();
-    return { doc: cached.doc, numPages: cached.doc.numPages, outline: cached.outline };
+    return { doc: cached.doc, numPages: cached.doc.numPages, outline: cached.outline, pageLabels: cached.pageLabels };
   }
 
   try {
@@ -268,11 +272,13 @@ export async function loadPdfDocument(
     const loadingTask = pdfjsLib.getDocument(buildPdfJsLoadConfig(uint8, undefined, password));
     const doc = await loadingTask.promise;
     const outline = await extractOutline(doc);
+    const pageLabels = await readPageLabels(doc);
 
     pdfDocCache.set(cacheKey, {
       doc,
       loadingTask,
       outline,
+      pageLabels,
       pageTextCache: new Map(),
       pageItemsCache: new Map(),
       pageSizeCache: new Map(),
@@ -280,7 +286,7 @@ export async function loadPdfDocument(
     });
     evictDocumentCacheIfNeeded();
 
-    return { doc, numPages: doc.numPages, outline };
+    return { doc, numPages: doc.numPages, outline, pageLabels };
   } catch (err) {
     if (err instanceof Error && err.name === 'PasswordException') {
       const errCode = (err as { code?: number }).code;
@@ -742,6 +748,23 @@ export async function renderPdfPageToCanvas(
       activeCanvasWork.delete(canvas);
       activeCanvasSet.delete(canvas);
     }
+  }
+}
+
+/** The document's /PageLabels, or nothing when they only repeat the page numbers. */
+export async function readPageLabels(
+  doc: pdfjsLib.PDFDocumentProxy
+): Promise<Record<number, PageLabelMapping> | undefined> {
+  try {
+    const labels = await doc.getPageLabels();
+    const mapped: Record<number, PageLabelMapping> = {};
+    labels?.forEach((label, index) => {
+      const text = label.trim();
+      if (text && text !== String(index + 1)) mapped[index + 1] = { customLabel: text };
+    });
+    return Object.keys(mapped).length > 0 ? mapped : undefined;
+  } catch {
+    return undefined;
   }
 }
 
