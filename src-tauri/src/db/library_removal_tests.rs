@@ -358,12 +358,11 @@ fn purge_cascades_owned_records_and_honours_the_note_policy() {
         assert_eq!(count(&lib.db, "review_events"), 1);
         assert_eq!(count(&lib.db, "review_schedule"), 1);
 
-        // Asset bitmaps outlive the purge and are reclaimed at next startup.
-        assert!(lib.asset.exists());
+        // The surviving excerpt in n2 still needs the bitmap after a restart.
         let Library { app, db, asset, .. } = lib;
         drop(db);
         drop(Database::new(app.path()).unwrap());
-        assert!(!asset.exists());
+        assert!(asset.exists());
     }
 }
 
@@ -620,6 +619,7 @@ fn evidence_table_rebuild_preserves_rows_indexes_and_constraints() {
     let mut after = rows(&db.conn.lock().unwrap(), "evidence_blocks");
     for row in &mut after {
         assert_eq!(row.remove("source_title"), Some(Value::Text(String::new())));
+        assert!(row.remove("image_path").is_some());
     }
     assert_eq!(before, after);
 
@@ -680,4 +680,93 @@ fn an_expired_trashed_note_behind_a_prompt_does_not_stop_the_database_opening() 
         .query_row("SELECT group_concat(id) FROM notes", [], |row| row.get(0))
         .unwrap();
     assert_eq!(ids, "n");
+}
+
+// --- Surviving image excerpts keep their picture. ---
+
+/// The app captures an area excerpt with only the annotation id, never an asset id.
+const APP_CAPTURE: &str = "INSERT INTO evidence_blocks
+    (id,note_id,source_kind,annotation_id,document_id,page_index,created_at,provenance)
+  VALUES ('e3','n2','area_image','a2','d1',0,'2026-08-23T00:00:00Z','source_extracted')";
+
+fn reopen(app: &TempDir, db: Database) -> Database {
+    drop(db);
+    Database::new(app.path()).unwrap()
+}
+
+fn assert_picture(db: &Database, app: &Path, block: &str) {
+    assert_eq!(
+        db.read_evidence_image(app, block),
+        Ok(b"png".to_vec()),
+        "{block}"
+    );
+}
+
+#[test]
+fn purged_book_leaves_surviving_image_excerpts_their_picture() {
+    let Library { app, db, .. } = library("open_in_place");
+    exec(&db, APP_CAPTURE);
+    purge_document(app.path(), &db, "d1", true).unwrap();
+    let db = reopen(&app, db);
+    assert_picture(&db, app.path(), "e2");
+    assert_picture(&db, app.path(), "e3");
+}
+
+#[test]
+fn purged_annotation_leaves_image_excerpts_their_picture() {
+    let Library { app, db, .. } = library("open_in_place");
+    exec(&db, APP_CAPTURE);
+    db.purge_annotation(app.path(), "a2").unwrap();
+    assert_picture(&db, app.path(), "e3");
+    let db = reopen(&app, db);
+    assert_picture(&db, app.path(), "e2");
+}
+
+#[test]
+fn excerpt_picture_is_reclaimed_once_nothing_uses_it() {
+    let Library { app, db, asset, .. } = library("open_in_place");
+    purge_document(app.path(), &db, "d1", true).unwrap();
+    let db = reopen(&app, db);
+    assert!(asset.exists());
+    db.purge_note("n2").unwrap();
+    drop(reopen(&app, db));
+    assert!(!asset.exists());
+}
+
+#[test]
+fn surviving_image_excerpt_keeps_its_picture_through_export_and_backup() {
+    let lib = library("open_in_place");
+    purge_document(lib.app.path(), &lib.db, "d1", true).unwrap();
+
+    let out = lib.app.path().join("export");
+    export_markdown_package(&lib.db, lib.app.path(), &out.to_string_lossy(), None).unwrap();
+    let note = fs::read_to_string(out.join("notes/n2.md")).unwrap();
+    assert!(note.contains("](../assets/evidence_e2.png)"), "{note}");
+    assert_eq!(fs::read(out.join("assets/evidence_e2.png")).unwrap(), b"png");
+
+    let file = lib.app.path().join("backup.json");
+    create_json_backup(&lib.db, lib.app.path(), Some(&file.to_string_lossy()), None).unwrap();
+    let clean = tempdir().unwrap();
+    let restored = Database::new(clean.path()).unwrap();
+    restore_from_backup(&restored, clean.path(), &fs::read_to_string(file).unwrap()).unwrap();
+    assert_picture(&restored, clean.path(), "e2");
+}
+
+#[test]
+fn upgrade_records_the_picture_of_existing_image_excerpts() {
+    let app = tempdir().unwrap();
+    let db_dir = app.path().join("db");
+    fs::create_dir_all(&db_dir).unwrap();
+    fs::create_dir_all(app.path().join("annotations")).unwrap();
+    fs::write(app.path().join("annotations").join("as1.png"), b"png").unwrap();
+    {
+        let mut conn = Connection::open(db_dir.join("mereth_reader.db")).unwrap();
+        run_migrations_up_to(&mut conn, &db_dir, false, 17).unwrap();
+        seed_graph(&conn, "d1", Path::new("/elsewhere/book.pdf"));
+        conn.execute_batch(APP_CAPTURE).unwrap();
+    }
+    let db = Database::new(app.path()).unwrap();
+    purge_document(app.path(), &db, "d1", true).unwrap();
+    assert_picture(&db, app.path(), "e2");
+    assert_picture(&db, app.path(), "e3");
 }

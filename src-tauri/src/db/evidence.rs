@@ -464,6 +464,15 @@ impl Database {
         }
     }
 
+    /// The bitmap of an image excerpt, which outlives its annotation and book.
+    pub fn read_evidence_image(
+        &self,
+        _app_dir: &std::path::Path,
+        _block_id: &str,
+    ) -> Result<Vec<u8>, String> {
+        Err("not implemented".into())
+    }
+
     /// Lists attached evidence blocks for a note including the source document title.
     pub fn list_evidence_blocks(
         &self,

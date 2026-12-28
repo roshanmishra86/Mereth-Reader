@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
+import { invoke } from '@tauri-apps/api/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EvidenceBlockRecord } from '../utils/evidenceTypes';
 import { EvidenceBlockCard } from './EvidenceBlockCard';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
 afterEach(cleanup);
 
@@ -32,5 +35,24 @@ describe('EvidenceBlockCard source', () => {
     renderCard({ ...block, document_id: 'd1', source_title: '' });
     expect(screen.getByText(/Open in Document/)).toBeTruthy();
     expect(screen.queryByText('Source book deleted')).toBeNull();
+  });
+});
+
+describe('EvidenceBlockCard image excerpt', () => {
+  const image: EvidenceBlockRecord = { ...block, source_kind: 'area_image', quote: '' };
+
+  it('shows the picture, even after the source book is deleted', async () => {
+    vi.mocked(invoke).mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+    renderCard(image);
+    const picture = await screen.findByRole('img', { name: 'Area excerpt from Deleted Book, page 1' });
+    expect(picture.getAttribute('src')).toBe('data:image/png;base64,AQID');
+    expect(invoke).toHaveBeenCalledWith('db_read_evidence_image', { blockId: 'e1' });
+    expect(screen.queryByText('(No quote text recorded)')).toBeNull();
+  });
+
+  it('says so when the picture cannot be read', async () => {
+    vi.mocked(invoke).mockRejectedValue('Image not found');
+    renderCard(image);
+    expect(await screen.findByText('Image unavailable')).toBeTruthy();
   });
 });
