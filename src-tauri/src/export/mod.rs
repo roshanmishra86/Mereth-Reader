@@ -306,6 +306,54 @@ mod tests {
     }
 
     #[test]
+    fn test_restore_carries_templates_without_undoing_newer_ones() {
+        let (db, tmp, _doc, _note, _prompt) = test_db_with_data();
+        let entry = |body: &str, saved: &str| {
+            format!(
+                r#"{{"source":{{"version":1,"body":"{body}","savedAt":"{saved}","history":[]}}}}"#
+            )
+        };
+        let backup_of = |name: &str| {
+            let file = tmp.path().join(name);
+            create_json_backup(&db, tmp.path(), Some(&file.to_string_lossy()), None).unwrap();
+            std::fs::read_to_string(file).unwrap()
+        };
+        let templates = |db: &Database| -> serde_json::Value {
+            let setting = db
+                .get_settings()
+                .unwrap()
+                .into_iter()
+                .find(|s| s.key == "note_templates")
+                .unwrap();
+            serde_json::from_str(&setting.value).unwrap()
+        };
+
+        let without = backup_of("before-templates.json");
+        db.update_setting("note_templates", &entry("old", "2026-01-01T00:00:00Z"))
+            .unwrap();
+        let older = backup_of("older.json");
+
+        // A clean profile receives the backup's templates.
+        let clean = TempDir::new().unwrap();
+        let fresh = Database::new(clean.path()).unwrap();
+        restore_from_backup(&fresh, clean.path(), &older).unwrap();
+        assert_eq!(templates(&fresh)["source"]["body"], "old");
+
+        db.update_setting("note_templates", &entry("newer", "2026-02-01T00:00:00Z"))
+            .unwrap();
+        restore_from_backup(&db, tmp.path(), &without).unwrap();
+        assert_eq!(templates(&db)["source"]["body"], "newer");
+        for _ in 0..2 {
+            restore_from_backup(&db, tmp.path(), &older).unwrap();
+            let source = &templates(&db)["source"];
+            assert_eq!(source["body"], "newer");
+            assert_eq!(source["version"], 2);
+            assert_eq!(source["history"].as_array().unwrap().len(), 1);
+            assert_eq!(source["history"][0]["body"], "old");
+        }
+    }
+
+    #[test]
     fn test_create_json_backup_and_restore_roundtrip() {
         let (db, tmp, doc, note, prompt) = test_db_with_data();
         {
