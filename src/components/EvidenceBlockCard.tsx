@@ -123,9 +123,19 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
         </div>
       </div>
 
-      <blockquote className="evidence-card-quote">
-        {block.quote || '(No quote text recorded)'}
-      </blockquote>
+      {isImage && picture && (
+        <img
+          className="evidence-card-image"
+          src={picture}
+          alt={`Area excerpt from ${(sourceDeleted ? block.source_title : documentTitle) || 'Document'}, page ${block.page_label}`}
+        />
+      )}
+      {isImage && picture === null && <p className="dimmed">Image unavailable</p>}
+      {(!isImage || block.quote) && (
+        <blockquote className="evidence-card-quote">
+          {block.quote || '(No quote text recorded)'}
+        </blockquote>
+      )}
 
       {block.tags.length > 0 && (
         <div className="badges-row">

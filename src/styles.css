@@ -2241,5 +2241,7 @@
   margin-bottom: 4px;
 }
 
+.evidence-card-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin: 6px 0; }
+
 /* Confirmations can open over a sheet (z-index 100). */
 .modal-backdrop.confirm-backdrop { z-index: 110; }
