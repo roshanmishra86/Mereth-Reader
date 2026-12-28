@@ -122,6 +122,9 @@ release-specific evidence above or make the incomplete suite green.
   successful CI signing verification are required. Personal-use releases have
   the documented signing waiver.
 
+The manual checks and how to get a test installer are in
+[`docs/WINDOWS_VALIDATION.md`](docs/WINDOWS_VALIDATION.md). It has not been run yet.
+
 ## Known product limitations
 
 - This is pre-release software; maintain independent backups of source PDFs and
