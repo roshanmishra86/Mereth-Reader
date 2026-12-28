@@ -1,3 +1,4 @@
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{params, Connection, Result};
 use std::fs;
 use std::path::Path;
@@ -13,6 +14,8 @@ pub enum MigrationError {
     Sqlite(#[from] rusqlite::Error),
     #[error("IO error during database backup: {0}")]
     Io(#[from] std::io::Error),
+    #[error("Could not back up the database before upgrading: {0}")]
+    Backup(String),
     #[error("Migration failed: {0}")]
     Custom(String),
 }
@@ -29,16 +32,45 @@ const LATEST_MIGRATION_VERSION: i32 = 18;
 ///
 /// `db_existed` must be true only when the database file already existed on
 /// disk before the caller opened the connection. A backup of the pre-migration
-/// file is taken **only** when a migration is actually about to run against an
-/// existing database — never on a plain re-open and never for a brand-new
-/// database. This fixes the previous behaviour where `mereth_reader.db.bak`
-/// was overwritten on every open.
+/// database is taken **only** when a migration is actually about to run against
+/// an existing database — never on a plain re-open and never for a brand-new
+/// database. It is named after the schema version being upgraded from (see
+/// `back_up_before_upgrade`); if it cannot be written, nothing is migrated.
 pub fn run_migrations(
     conn: &mut Connection,
     db_dir: &Path,
     db_existed: bool,
 ) -> Result<(), MigrationError> {
     run_migrations_up_to(conn, db_dir, db_existed, LATEST_MIGRATION_VERSION)
+}
+
+/// PRD §17.3: writes `mereth_reader.db.pre-upgrade-v{version}.bak`.
+///
+/// SQLite's online backup API reads through the connection, so pages still in
+/// the `-wal` file are included. The copy is built under a temporary name and
+/// renamed only once complete, so a failure never damages an earlier backup.
+fn back_up_before_upgrade(
+    conn: &Connection,
+    db_dir: &Path,
+    version: i32,
+) -> Result<(), MigrationError> {
+    let fail = |e: String| MigrationError::Backup(e);
+    let temp = tempfile::Builder::new()
+        .prefix("mereth_reader.db.backup-")
+        .tempfile_in(db_dir)
+        .map_err(|e| fail(e.to_string()))?
+        // Close the handle: Windows cannot rename a file that is held open here.
+        .into_temp_path();
+    {
+        let mut destination = Connection::open(&temp).map_err(|e| fail(e.to_string()))?;
+        let backup = Backup::new(conn, &mut destination).map_err(|e| fail(e.to_string()))?;
+        match backup.step(-1).map_err(|e| fail(e.to_string()))? {
+            StepResult::Done => {}
+            other => return Err(fail(format!("the copy did not finish ({other:?})"))),
+        }
+    }
+    temp.persist(db_dir.join(format!("mereth_reader.db.pre-upgrade-v{version}.bak")))
+        .map_err(|e| fail(e.to_string()))
 }
 
 /// Applies pending migrations up to and including `target`. Only tests pass a
@@ -88,13 +120,9 @@ pub(crate) fn run_migrations_up_to(
 
     // Step 4: Apply pending migrations, backing up first only if needed
     if current_version < LATEST_MIGRATION_VERSION {
-        // Back up the pre-migration file ONLY when migrating an existing database.
+        // Back up ONLY when migrating an existing database.
         if db_existed {
-            let db_path = db_dir.join("mereth_reader.db");
-            if db_path.exists() {
-                let backup_path = db_dir.join("mereth_reader.db.bak");
-                fs::copy(&db_path, &backup_path)?;
-            }
+            back_up_before_upgrade(conn, db_dir, current_version)?;
         }
 
         if current_version < 1 && target >= 1 {
@@ -1271,4 +1299,114 @@ pub(crate) fn run_migrations_up_to(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod backup_tests {
+    //! PRD §17.3: the pre-upgrade backup must be complete, or there is no upgrade.
+
+    use super::run_migrations_up_to;
+    use crate::db::Database;
+    use rusqlite::Connection;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use tempfile::{tempdir, TempDir};
+
+    const OLD_VERSION: i32 = 12;
+    const BACKUP_NAME: &str = "mereth_reader.db.pre-upgrade-v12.bak";
+
+    /// A schema-12 profile whose one document is committed only to the `-wal`
+    /// file. The returned connection must stay open: closing it checkpoints.
+    fn profile_with_data_in_wal() -> (TempDir, PathBuf, Connection) {
+        let app = tempdir().unwrap();
+        let db_dir = app.path().join("db");
+        fs::create_dir_all(&db_dir).unwrap();
+        let mut conn = Connection::open(db_dir.join("mereth_reader.db")).unwrap();
+        run_migrations_up_to(&mut conn, &db_dir, false, OLD_VERSION).unwrap();
+        for pragma in [
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "PRAGMA wal_autocheckpoint = 0",
+        ] {
+            conn.query_row(pragma, [], |_| Ok(())).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO documents (id,title,filepath,sha256_hash,page_count,created_at,updated_at,provenance)
+               VALUES ('d1','Only in the WAL','/x.pdf','h',1,'2026-01-01','2026-01-01','source_extracted');",
+        )
+        .unwrap();
+        (app, db_dir, conn)
+    }
+
+    fn scalar(path: &Path, sql: &str) -> i64 {
+        let conn = Connection::open(path).unwrap();
+        conn.query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn backup_includes_data_that_is_only_in_the_wal() {
+        let (app, db_dir, writer) = profile_with_data_in_wal();
+
+        // Precondition: the main file alone does not hold the row.
+        let alone = tempdir().unwrap();
+        let copy = alone.path().join("main-only.db");
+        fs::copy(db_dir.join("mereth_reader.db"), &copy).unwrap();
+        assert_eq!(scalar(&copy, "SELECT COUNT(*) FROM documents"), 0);
+
+        drop(Database::new(app.path()).unwrap());
+
+        let backup = db_dir.join(BACKUP_NAME);
+        assert_eq!(scalar(&backup, "SELECT COUNT(*) FROM documents"), 1);
+        assert_eq!(
+            scalar(&backup, "SELECT MAX(version) FROM migration_metadata"),
+            i64::from(OLD_VERSION)
+        );
+        drop(writer);
+    }
+
+    #[test]
+    fn each_upgrade_keeps_earlier_backups() {
+        let (app, db_dir, writer) = profile_with_data_in_wal();
+        let earlier = db_dir.join("mereth_reader.db.pre-upgrade-v3.bak");
+        let legacy = db_dir.join("mereth_reader.db.bak");
+        fs::write(&earlier, b"v3 backup").unwrap();
+        fs::write(&legacy, b"legacy backup").unwrap();
+
+        drop(Database::new(app.path()).unwrap());
+
+        assert!(db_dir.join(BACKUP_NAME).is_file());
+        assert_eq!(fs::read(&earlier).unwrap(), b"v3 backup");
+        assert_eq!(fs::read(&legacy).unwrap(), b"legacy backup");
+        drop(writer);
+    }
+
+    #[test]
+    fn upgrade_is_aborted_when_the_backup_fails() {
+        let (app, db_dir, writer) = profile_with_data_in_wal();
+        // A non-empty directory at the backup's name makes publishing it fail.
+        let blocked = db_dir.join(BACKUP_NAME);
+        fs::create_dir_all(blocked.join("occupied")).unwrap();
+
+        let error = Database::new(app.path())
+            .err()
+            .expect("an upgrade without a backup must fail");
+
+        assert!(error.contains("back up"), "{error}");
+        assert_eq!(
+            writer
+                .query_row("SELECT MAX(version) FROM migration_metadata", [], |r| r
+                    .get::<_, i32>(0))
+                .unwrap(),
+            OLD_VERSION
+        );
+        let partial: Vec<_> = fs::read_dir(&db_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("backup-"))
+            .collect();
+        assert!(
+            partial.is_empty(),
+            "no partial file may remain: {partial:?}"
+        );
+        drop(writer);
+    }
 }

@@ -8,7 +8,7 @@ Found by reading the source; nothing was run. Confirm each with a failing test b
 
 Order: data safety first (released as v0.2.1 with the core loop), then the rest.
 
-1. Data safety: pre-upgrade backup skips `-wal` (17.3); database open failure shows an empty library (17.6); restore drill is a stub (17.3).
+1. Data safety: database open failure shows an empty library (17.6); restore drill is a stub (17.3).
 2. Core loop: prompt management (FR-11.11); return to source (FR-10.2); evidence blocks (FR-10.1, 10.3); session recall (11.4); review context (FR-11.6–11.8).
 3. Reading: thumbnails (FR-8.1); page labels and PDF metadata (FR-8.1, FR-7.4).
 4. Export and integration: Quick Copy beyond notes (FR-14.1); Markdown export selection and fields (FR-14.2); note templates (FR-10.7); `mereth://` registration (14.2).

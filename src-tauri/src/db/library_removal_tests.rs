@@ -194,7 +194,7 @@ fn upgrade_from_pre_ownership_schema_keeps_every_document_and_annotation() {
         }
     }
     assert!(asset.exists());
-    assert!(db_dir.join("mereth_reader.db.bak").exists());
+    assert!(db_dir.join("mereth_reader.db.pre-upgrade-v12.bak").exists());
 
     let docs = db.get_documents().unwrap();
     assert_eq!(docs.len(), 2, "no upgraded document may be hidden");
