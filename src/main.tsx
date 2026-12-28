@@ -16,6 +16,7 @@ import {
 } from "./utils/pdfUtils";
 import { DocumentRecord, OwnershipMode } from "./utils/pdfImport";
 import { registerPdf } from "./utils/pdfRegistration";
+import { findSamePdf, inspectPdf } from "./utils/pdfInspection";
 import {
   loadPdfDocument,
   evictPdfDocument,
@@ -70,10 +71,8 @@ import { LibraryView } from "./components/LibraryView";
 import { NotesView } from "./components/NotesView";
 import { NotesWorkspace } from "./components/NotesWorkspace";
 import { JobQueueDrawer } from "./components/JobQueueDrawer";
-import { DuplicateConfirmModal } from "./components/DuplicateConfirmModal";
 import { CollectionItem, removeCollectionFromDocument, renameCollectionInDocument } from "./utils/libraryUtils";
 import { BackgroundJob, JobQueueManager, createBackgroundJob, prioritizePageWindow } from "./utils/jobQueue";
-import { DuplicateConfirmationState, checkDuplicateFingerprint, resolveDuplicateAction, DuplicateResolutionAction } from "./utils/duplicateCheck";
 import {
   ReadingSessionState,
   createDefaultReadingSession,
@@ -263,6 +262,8 @@ export function App() {
   const [selected, setSelected] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [initialImportPath, setInitialImportPath] = useState<string | null>(null);
+  const [dropCount, setDropCount] = useState(0);
+  const [draggingFile, setDraggingFile] = useState(false);
   const [pdfEntryMode, setPdfEntryMode] = useState<'open' | 'import'>('open');
   const [readingOnly, setReadingOnly] = useState(false);
 
@@ -288,7 +289,6 @@ export function App() {
   // restart / progress stay truthful for the document being read.
   const [activeExtractionJobId, setActiveExtractionJobId] = useState<string | null>(null);
   // Duplicate Confirmation state
-  const [duplicateConfirmState, setDuplicateConfirmState] = useState<DuplicateConfirmationState | null>(null);
 
   // Recovery & Password Dialog state
   const [passwordPromptDoc, setPasswordPromptDoc] = useState<DocumentRecord | null>(null);
@@ -442,10 +442,6 @@ export function App() {
     }
     // Task 2.9 gate mark (dev-only) so boot failures are attributable.
     perfMark(`route.payload:${JSON.stringify(payload).slice(0, 160)}`);
-    if (payload.error) {
-      setOperationError(payload.error);
-      return;
-    }
     const docPath = payload.target_document_path ?? payload.targetDocumentPath;
     if (docPath) {
       const existing = documentsRef.current.find((d) => d.filepath === docPath || d.original_filepath === docPath);
@@ -1102,19 +1098,15 @@ export function App() {
   async function openPdfFromPath(path: string, mode: OwnershipMode, source: 'picker' | 'explorer' | 'drop' | 'menu') {
     setOperationError(null);
     try {
-      const metadata = await invoke<{ filepath: string; filename: string; sha256_hash: string; file_size_bytes: number; page_count: number; exists: boolean }>(
-        'import_compute_file_metadata', { filepath: path }
-      );
-      if (!metadata.exists) throw new Error(`The PDF no longer exists at ${path}`);
-      const existing = documentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
-      if (existing) { await openDocument(existing); return; }
+      const metadata = await inspectPdf(path);
+      const match = findSamePdf(metadata.sha256_hash, documentsRef.current, removedDocumentsRef.current);
       // A removed book keeps its record and annotations: bring that one back
       // instead of registering the same PDF a second time.
-      const removed = removedDocumentsRef.current.find((doc) => doc.sha256_hash === metadata.sha256_hash);
-      if (removed) {
-        if (!await restoreAndOpen(removed.id)) setDestination('library');
+      if (match?.removed_at) {
+        if (!await restoreAndOpen(match.id)) setDestination('library');
         return;
       }
+      if (match) { await openDocument(match); return; }
       const record = await registerPdf(metadata, mode);
       setDocuments((current) => [record, ...current.filter((doc) => doc.id !== record.id)]);
       await openDocument(record);
@@ -1124,6 +1116,47 @@ export function App() {
       setDestination('library');
     }
   }
+
+  // Dropping a file works anywhere in the window. The open import dialog takes
+  // the file for review; otherwise it opens like any other launch request.
+  const handleFileDrop = (path: string) => {
+    if (importOpen && pdfEntryMode === 'import') {
+      setInitialImportPath(path);
+      setDropCount((count) => count + 1);
+      return;
+    }
+    setImportOpen(false);
+    handleLaunchRoutePayload({ target_document_path: path });
+  };
+  const fileDropHandlerRef = useRef(handleFileDrop);
+  fileDropHandlerRef.current = handleFileDrop;
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    async function setupDropListener() {
+      try {
+        const stop = await getCurrentWindow().onDragDropEvent(({ payload }) => {
+          if (cancelled) return;
+          if (payload.type === 'enter') setDraggingFile(payload.paths.length > 0);
+          else if (payload.type === 'leave') setDraggingFile(false);
+          else if (payload.type === 'drop') {
+            setDraggingFile(false);
+            if (payload.paths[0]) fileDropHandlerRef.current(payload.paths[0]);
+          }
+        });
+        if (cancelled) stop();
+        else unlisten = stop;
+      } catch {
+        // The browser preview has no native drag events.
+      }
+    }
+    void setupDropListener();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   async function requestOpenPdf() {
     try {
@@ -1510,38 +1543,12 @@ export function App() {
       return;
     }
 
-    // Check for duplicate fingerprint before finalizing import (FR-7.7)
-    const dupCheck = checkDuplicateFingerprint(newDoc.sha256_hash, newDoc.filepath, documents);
-    if (dupCheck.hasDuplicate && dupCheck.existingDocument) {
-      setDuplicateConfirmState(dupCheck);
-      setImportOpen(false);
-      return;
-    }
-
     setDocuments((prev) => {
       const filtered = prev.filter((d) => d.id !== newDoc.id);
       return [newDoc, ...filtered];
     });
     void openDocument(newDoc);
     setImportOpen(false);
-  }
-
-  function handleResolveDuplicateAction(action: DuplicateResolutionAction) {
-    if (!duplicateConfirmState) return;
-
-    const resultDoc = resolveDuplicateAction({
-      action,
-      state: duplicateConfirmState,
-    });
-
-    if (action === 'open_existing' && resultDoc) {
-      openDocument(resultDoc);
-    } else if (action === 'import_new' && resultDoc) {
-      setDocuments((prev) => [resultDoc, ...prev]);
-      openDocument(resultDoc);
-    }
-
-    setDuplicateConfirmState(null);
   }
 
   function handleFileRelocated(updatedDoc: DocumentRecord) {
@@ -1861,8 +1868,15 @@ export function App() {
         existingDocuments={documents}
         removedDocuments={removedDocuments}
         initialFilePath={initialImportPath}
+        initialFileRequest={dropCount}
         mode={pdfEntryMode}
       />
+
+      {draggingFile && (
+        <div className="drop-overlay" role="status">
+          <p>{importOpen && pdfEntryMode === 'import' ? 'Drop the PDF to import it' : 'Drop the PDF to open it'}</p>
+        </div>
+      )}
 
       <JobQueueDrawer
         isOpen={jobDrawerOpen}
@@ -1870,12 +1884,6 @@ export function App() {
         onClose={() => setJobDrawerOpen(false)}
         onCancelJob={handleCancelJob}
         onRestartJob={handleRestartJob}
-      />
-
-      <DuplicateConfirmModal
-        isOpen={Boolean(duplicateConfirmState)}
-        duplicateState={duplicateConfirmState}
-        onResolve={handleResolveDuplicateAction}
       />
 
       <PasswordDialog

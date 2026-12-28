@@ -14,7 +14,7 @@ Destination conflicts, atomic writers and CSV/TSV source references are done; se
 
 - **6.4 Windows installer end-to-end:** installed Windows 11 cold/warm launch, PDF association, and user journey remain untested.
 - **6.5 Performance on reference hardware:** Windows hardware measurements remain outstanding; Linux probe pass is not a Windows result.
-- **6.9 Opening pipeline:** the dialog and direct paths now share one registration step, and a failed managed import removes its copy. Inspection and duplicate handling are still separate, and drag-and-drop works only while the import dialog is open.
+- **6.9 Opening pipeline:** the dialog and direct paths now share one registration step, and a failed managed import removes its copy. The dialog, drop and launch routes now share inspection and duplicate handling, and a PDF can be dropped anywhere in the window (2026-12-28). Open: installed Windows behaviour.
 - **6.10 Explorer Open with:** missing and invalid paths are now reported and the launch listener is registered once. Testing spaces/Unicode/long/UNC paths on Windows remains.
 - **6.11 Library removal:** migration, restore and purge tests added, purge data-loss bugs fixed, and Library "Remove" is now recoverable (2026-12-28). Single note and highlight purges now handle review prompts too. Collection delete and re-anchoring now wait for an in-app confirmation (2026-12-28). A surviving image excerpt keeps its picture, and note cards now show it. Pictures lost to a purge before this change cannot be recovered. Open: installed-app behaviour is untested.
 - **6.12 Renderer and annotation readiness:** first-paint and installed corpus stress gates remain open.

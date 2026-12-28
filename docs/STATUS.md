@@ -18,7 +18,7 @@ The reader audit found PDF rendering, library/import paths, annotation layers, a
 - Exports cannot be cancelled and report no progress percentage; the UI says so.
 - Export replacement has been tested on Linux only, not on Windows filesystems.
 - Restore has native transactional/filesystem recovery code and source-level round-trip tests. Packaged UI clean-profile restore and recurring drill evidence remain unknown.
-- Import still inspects files and handles duplicates in two places, though registration is shared. App-wide drag-and-drop is not implemented.
+- Every open route now shares inspection, duplicate handling and registration, and drag-and-drop works app-wide. Not yet tried in the installed Windows app.
 - Windows installed activation, first-paint/corpus stress, migration/purge recovery, accessibility/scaling, performance, and the full offline acceptance journey are not established; see the date-bound evidence in `RELEASE_STATUS.md`.
 
 ## Validation (2026-10-06, superseded for the frontend suite and Rust compilation by the 2026-12-28 run)

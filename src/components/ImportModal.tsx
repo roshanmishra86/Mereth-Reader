@@ -2,7 +2,6 @@ import { Icon } from './icons';
 import React, { useState } from 'react';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   OwnershipMode,
   DocumentRecord,
@@ -10,10 +9,9 @@ import {
   getDefaultOwnershipMode,
   extractFilenameFromPath,
   formatFileSize,
-  detectDuplicateDocument,
-  validatePdfFilePath,
 } from '../utils/pdfImport';
 import { registerPdf } from '../utils/pdfRegistration';
+import { findSamePdf, inspectPdf, type InspectedPdf } from '../utils/pdfInspection';
 
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -25,6 +23,8 @@ interface ImportModalProps {
   /** Books in Recently Removed: re-adding one restores it instead of duplicating it. */
   removedDocuments?: DocumentRecord[];
   initialFilePath?: string | null;
+  /** Changes each time a file is handed in, so the same path can arrive twice. */
+  initialFileRequest?: number;
   mode?: 'open' | 'import';
 }
 
@@ -35,13 +35,13 @@ export function ImportModal({
   existingDocuments,
   removedDocuments = [],
   initialFilePath,
+  initialFileRequest,
   mode = 'open',
 }: ImportModalProps) {
   const [candidate, setCandidate] = useState<ImportCandidate | null>(null);
   const [ownershipMode, setOwnershipMode] = useState<OwnershipMode>(getDefaultOwnershipMode());
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isDragOver, setIsDragOver] = useState(false);
   const [duplicateMatch, setDuplicateMatch] = useState<DocumentRecord | null>(null);
   // U11: show the computed fingerprint and the real managed-copy destination.
   const [managedDocsDir, setManagedDocsDir] = useState<string | null>(null);
@@ -68,7 +68,6 @@ export function ImportModal({
       setCandidate(null);
       setError(null);
       setDuplicateMatch(null);
-      setIsDragOver(false);
       return;
     }
     setOwnershipMode(isOpenFlow ? 'open_in_place' : 'managed_library');
@@ -78,50 +77,7 @@ export function ImportModal({
     if (initialFilePath && isOpen) {
       processFilePath(initialFilePath, isOpenFlow);
     }
-  }, [initialFilePath, isOpen, isOpenFlow]);
-
-  React.useEffect(() => {
-    if (!isOpen || !isTauri()) return;
-
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    getCurrentWindow()
-      .onDragDropEvent((event) => {
-        if (cancelled) return;
-        if (event.payload.type === 'enter' || event.payload.type === 'over') {
-          setIsDragOver(true);
-          return;
-        }
-        if (event.payload.type === 'leave') {
-          setIsDragOver(false);
-          return;
-        }
-
-        setIsDragOver(false);
-        const [filePath] = event.payload.paths;
-        if (!filePath) return;
-        if (!filePath.toLowerCase().endsWith('.pdf')) {
-          setError('Choose a PDF file to open.');
-          return;
-        }
-        void processFilePath(filePath, isOpenFlow);
-      })
-      .then((stop) => {
-        if (cancelled) {
-          stop();
-        } else {
-          unlisten = stop;
-        }
-      })
-      .catch(() => {
-        // The native dialog remains available if desktop drag events cannot be registered.
-      });
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [isOpen, isOpenFlow]);
+  }, [initialFilePath, initialFileRequest, isOpen, isOpenFlow]);
 
   const trapRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose });
 
@@ -135,23 +91,9 @@ export function ImportModal({
     setDuplicateMatch(null);
 
     try {
-      const pathValidation = validatePdfFilePath(filePath);
-      if (!pathValidation.valid) {
-        setError(pathValidation.error ?? 'Choose a PDF file to open.');
-        return;
-      }
-
-      let metadata: {
-        filepath: string;
-        filename: string;
-        sha256_hash: string;
-        file_size_bytes: number;
-        page_count: number;
-        exists: boolean;
-      };
-
+      let metadata: InspectedPdf;
       if (isTauri()) {
-        metadata = await invoke('import_compute_file_metadata', { filepath: filePath });
+        metadata = await inspectPdf(filePath);
       } else {
         // Fallback for non-Tauri / dev environment preview
         const filename = extractFilenameFromPath(filePath);
@@ -165,12 +107,6 @@ export function ImportModal({
         };
       }
 
-      if (!metadata.exists) {
-        setError(`File not found at path: ${filePath}`);
-        setIsProcessing(false);
-        return;
-      }
-
       setCandidate({
         filepath: metadata.filepath,
         filename: metadata.filename,
@@ -180,13 +116,11 @@ export function ImportModal({
         exists: metadata.exists,
       });
 
-      // Duplicate check
-      // Library records come first so they win over a removed one with the same bytes.
-      const dupResult = detectDuplicateDocument(metadata.sha256_hash, [...existingDocuments, ...removedDocuments]);
-      if (dupResult.isDuplicate && dupResult.existingDocument) {
-        setDuplicateMatch(dupResult.existingDocument);
+      const match = findSamePdf(metadata.sha256_hash, existingDocuments, removedDocuments);
+      if (match) {
+        setDuplicateMatch(match);
         if (openImmediately) {
-          onImportComplete(dupResult.existingDocument);
+          onImportComplete(match);
           onClose();
         }
       } else if (openImmediately) {
@@ -275,7 +209,7 @@ export function ImportModal({
 
           {!candidate ? (
             <div
-              className={`drag-drop-zone ${isDragOver ? 'drag-over' : ''}`}
+              className="drag-drop-zone"
             >
               <div className="drop-icon"><Icon name="file" size={28} /></div>
               <p><strong>{isOpenFlow ? 'Choose a PDF and start reading' : 'Choose a PDF to copy into your library'}</strong></p>
