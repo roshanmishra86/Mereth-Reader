@@ -31,12 +31,12 @@ export function RemoveBookDialog({ book, onCancel, onConfirm }: RemoveBookDialog
       if (event.target === event.currentTarget && !isRemoving) onCancel();
     }}>
       <section ref={trapRef} className="modal remove-book-dialog" role="dialog" aria-modal="true" aria-labelledby="remove-book-title" aria-describedby="remove-book-description">
-        <span className="eyebrow">Remove from library</span>
-        <h2 id="remove-book-title">Remove “{book.title}”?</h2>
+        <span className="eyebrow">Permanently delete</span>
+        <h2 id="remove-book-title">Permanently delete “{book.title}”?</h2>
         <p id="remove-book-description">
           {book.ownership_mode === 'managed_library'
-            ? 'Mereth will delete its private PDF copy and cached document data. Your original PDF will remain on your hard drive.'
-            : 'Mereth will delete its cached document data. The PDF on your hard drive will not be changed or deleted.'}
+            ? 'Mereth will delete this book’s record and its private PDF copy. Your original PDF will remain on your hard drive. This cannot be undone.'
+            : 'Mereth will delete this book’s record. The PDF on your hard drive will not be changed or deleted. This cannot be undone.'}
         </p>
         <fieldset className="remove-book-note-choice" disabled={isRemoving}>
           <legend>What should happen to this book’s notes?</legend>
@@ -49,10 +49,10 @@ export function RemoveBookDialog({ book, onCancel, onConfirm }: RemoveBookDialog
             <span><strong>Delete notes</strong><small>Permanently delete source notes linked to this book.</small></span>
           </label>
         </fieldset>
-        <p className="remove-book-warning">Annotations, review prompts, reading position, and search cache will be permanently deleted.</p>
+        <p className="remove-book-warning">Annotations, reading position, and search cache will be permanently deleted. Review prompts with no other source are deleted along with their review history. Excerpts already added to notes you keep will remain.</p>
         <div className="modal-actions">
           <button className="button secondary" type="button" onClick={onCancel} disabled={isRemoving}>Cancel</button>
-          <button className="button primary" type="button" onClick={() => void submit()} disabled={isRemoving}>{isRemoving ? 'Removing…' : 'Remove book'}</button>
+          <button className="button primary" type="button" onClick={() => void submit()} disabled={isRemoving}>{isRemoving ? 'Deleting…' : 'Permanently delete'}</button>
         </div>
       </section>
     </div>

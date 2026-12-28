@@ -317,7 +317,7 @@ pub mod tests {
             source_kind: "quote".to_string(),
             annotation_id: None,
             image_asset_id: None,
-            document_id: "doc-s-1".to_string(),
+            document_id: Some("doc-s-1".to_string()),
             page_index: 0,
             page_label: "1".to_string(),
             quote: "Initial memory loss is steepest within first hour.".to_string(),
@@ -328,6 +328,7 @@ pub mod tests {
             created_at: "2026-08-21T00:00:00Z".to_string(),
             provenance: "source_extracted".to_string(),
             original_provenance: None,
+            source_title: String::new(),
         };
         db.add_evidence_block(&evidence).unwrap();
 

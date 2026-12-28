@@ -68,7 +68,9 @@ Accounts, sync transport, cloud voice, collaboration architecture, and the preci
 ## Evidence on Hand
 
 - `reader-prd.md`: product scope, decisions, requirements, risks, and phased roadmap.
-- `planned-task-list.md`: implementation sequence, acceptance gates, completed verification notes, and remaining work.
+- `docs/STATUS.md` and `docs/PLAN.md`: current bounded implementation/validation status and active unresolved work. Historical task evidence is preserved in `docs/archive/2026-10-06/planned-task-list.md`.
+- `RELEASE_STATUS.md`: release-specific evidence and known limitations.
+- `docs/audits/2026-10-06/knowledge-export.md`: source-inspection evidence for notes, review, export, and restore. It is not runtime validation.
 - `mock-up/Reader Prototype.dc.html`: ignored interaction and layout reference; some future-facing surfaces are not v1 commitments.
 - `mock-up/_ds/modernist-*/readme.md` and `styles.css`: ignored Modernist design-system evidence and visual tokens.
 - Existing source, tests, and decision records: implementation evidence, not proof of market demand or user outcomes.

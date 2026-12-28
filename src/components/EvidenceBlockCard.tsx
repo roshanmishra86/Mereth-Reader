@@ -31,6 +31,7 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
 }) => {
   const [isEditingComment, setIsEditingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState(block.user_comment);
+  const sourceDeleted = !block.document_id;
 
   const handleSaveComment = () => {
     setIsEditingComment(false);
@@ -60,8 +61,9 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
             {block.source_kind === 'area_image' ? 'Area Image' : 'Quote'}
           </span>
           <span className="font-medium text-foreground">
-            {documentTitle || 'Document'}
+            {sourceDeleted ? block.source_title || 'Source book deleted' : documentTitle || 'Document'}
           </span>
+          {sourceDeleted && block.source_title && <span>Source book deleted</span>}
           {documentAuthor && <span>by {documentAuthor}</span>}
           <span className="px-1.5 py-0.5 rounded bg-muted">
             p. {block.page_label}
@@ -185,15 +187,19 @@ export const EvidenceBlockCard: React.FC<EvidenceBlockCardProps> = ({
 
       {/* In-Context Return footer deep link & Remember action */}
       <div className="flex items-center justify-between pt-1 border-t border-border/30 text-[11px]">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
-          onClick={() => onNavigateToSource(block)}
-          title="Return to original document in reader at this exact location"
-        >
-          <span>↗</span>
-          <span>Open in Document (p. {block.page_label})</span>
-        </button>
+        {sourceDeleted ? (
+          <span className="text-muted-foreground">Source book deleted</span>
+        ) : (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
+            onClick={() => onNavigateToSource(block)}
+            title="Return to original document in reader at this exact location"
+          >
+            <span>↗</span>
+            <span>Open in Document (p. {block.page_label})</span>
+          </button>
+        )}
         <div className="flex items-center gap-2">
           {onRemember && (
             <button

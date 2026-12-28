@@ -405,3 +405,26 @@ describe('RightPane Note Draft Controller', () => {
     );
   });
 });
+
+describe('RightPane annotation purge', () => {
+  afterEach(cleanup);
+
+  it('warns that sole-source review prompts are deleted before purging', () => {
+    mockListNotes.mockResolvedValue([]);
+    mockListNoteSourceAnchors.mockResolvedValue([]);
+    const onPurgeAnnotation = vi.fn().mockResolvedValue(undefined);
+    const trashed = {
+      id: 'ann-1', annotation_type: 'highlight', color: 'yellow', page_index: 0, comment: '', quote: 'q',
+    } as ReaderProps['trashedAnnotations'][number];
+    render(<RightPane {...createMockReaderProps({ rightTab: 'annotations', trashedAnnotations: [trashed], onPurgeAnnotation })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Purge' }));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'Review prompts with no other source are deleted along with their review history.'
+    );
+    expect(onPurgeAnnotation).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Permanently delete' }));
+    expect(onPurgeAnnotation).toHaveBeenCalledWith('ann-1');
+  });
+});

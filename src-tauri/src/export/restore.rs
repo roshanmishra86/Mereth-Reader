@@ -632,10 +632,10 @@ pub fn restore_from_backup(
     for block in &archive.evidence_blocks {
         let tags_json = serde_json::to_string(&block.tags).map_err(|e| e.to_string())?;
         tx.execute(
-      "INSERT INTO evidence_blocks (id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
-       ON CONFLICT(id) DO UPDATE SET note_id=excluded.note_id, source_kind=excluded.source_kind, annotation_id=excluded.annotation_id, image_asset_id=excluded.image_asset_id, document_id=excluded.document_id, page_index=excluded.page_index, page_label=excluded.page_label, quote=excluded.quote, color=excluded.color, tags=excluded.tags, user_comment=excluded.user_comment, sort_order=excluded.sort_order, provenance=excluded.provenance, original_provenance=excluded.original_provenance",
-      params![block.id, block.note_id, block.source_kind, block.annotation_id, block.image_asset_id, block.document_id, block.page_index, block.page_label, block.quote, block.color, tags_json, block.user_comment, block.sort_order, block.created_at, block.provenance, block.original_provenance],
+      "INSERT INTO evidence_blocks (id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance, source_title)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+       ON CONFLICT(id) DO UPDATE SET source_title=excluded.source_title, note_id=excluded.note_id, source_kind=excluded.source_kind, annotation_id=excluded.annotation_id, image_asset_id=excluded.image_asset_id, document_id=excluded.document_id, page_index=excluded.page_index, page_label=excluded.page_label, quote=excluded.quote, color=excluded.color, tags=excluded.tags, user_comment=excluded.user_comment, sort_order=excluded.sort_order, provenance=excluded.provenance, original_provenance=excluded.original_provenance",
+      params![block.id, block.note_id, block.source_kind, block.annotation_id, block.image_asset_id, block.document_id, block.page_index, block.page_label, block.quote, block.color, tags_json, block.user_comment, block.sort_order, block.created_at, block.provenance, block.original_provenance, block.source_title],
     ).map_err(|e| format!("Failed to restore evidence block {}: {e}", block.id))?;
     }
 

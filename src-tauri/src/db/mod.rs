@@ -11,7 +11,7 @@ pub mod review;
 pub mod versions;
 
 use migrations::run_migrations;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -135,6 +135,56 @@ pub struct Database {
     pub(crate) conn: Arc<Mutex<Connection>>,
     #[allow(dead_code)]
     pub(crate) app_dir: PathBuf,
+}
+
+/// Documents reference collections by name, so renaming (`Some`) or deleting
+/// (`None`) one rewrites every document that lists it, including removed and
+/// archived ones. Names match exactly.
+fn replace_in_document_collections(
+    conn: &Connection,
+    old_name: &str,
+    new_name: Option<&str>,
+) -> Result<(), String> {
+    let rows: Vec<(String, String)> = {
+        let mut stmt = conn
+            .prepare("SELECT id, collections FROM documents")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(|e| e.to_string())?;
+        rows
+    };
+    for (document_id, json) in rows {
+        // A value that is not a list of names cannot reference the collection.
+        let Ok(names) = serde_json::from_str::<Vec<String>>(&json) else {
+            continue;
+        };
+        if !names.iter().any(|name| name == old_name) {
+            continue;
+        }
+        let mut updated: Vec<String> = Vec::with_capacity(names.len());
+        for name in names {
+            let name = if name == old_name {
+                new_name.map(str::to_string)
+            } else {
+                Some(name)
+            };
+            if let Some(name) = name {
+                if !updated.contains(&name) {
+                    updated.push(name);
+                }
+            }
+        }
+        let updated_json = serde_json::to_string(&updated).map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE documents SET collections = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
+            params![updated_json, document_id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 const DOCUMENT_SELECT_COLS: &str = "id, title, filepath, sha256_hash, page_count, created_at, updated_at, provenance, is_favourite, is_archived, last_opened_at, tags, collections, author, subject, keywords, creation_date, doi, isbn, ownership_mode, original_filepath, removed_at";
@@ -469,20 +519,72 @@ impl Database {
     }
 
     pub fn rename_collection(&self, id: &str, new_name: &str) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let old_name: String = tx
+            .query_row(
+                "SELECT name FROM collections WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .map_err(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => format!("Collection not found: {id}"),
+                other => other.to_string(),
+            })?;
+        // Same case-insensitive rule as creating a collection. SQLite's lower()
+        // is ASCII only, so the comparison is made here. A change of case to the
+        // collection's own name is allowed even if older data already holds
+        // another spelling of it; an exact duplicate never is.
+        let new_name = new_name.trim();
+        let folded = new_name.to_lowercase();
+        let case_only = folded == old_name.to_lowercase();
+        let others: Vec<String> = {
+            let mut stmt = tx
+                .prepare("SELECT name FROM collections WHERE id != ?1")
+                .map_err(|e| e.to_string())?;
+            let others = stmt
+                .query_map(params![id], |row| row.get(0))
+                .map_err(|e| e.to_string())?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(|e| e.to_string())?;
+            others
+        };
+        if others
+            .iter()
+            .any(|other| other == new_name || (!case_only && other.to_lowercase() == folded))
+        {
+            return Err(format!("A collection named \"{new_name}\" already exists."));
+        }
+        tx.execute(
             "UPDATE collections SET name = ?1 WHERE id = ?2",
             params![new_name, id],
         )
         .map_err(|e| e.to_string())?;
-        Ok(())
+
+        if old_name != new_name {
+            replace_in_document_collections(&tx, &old_name, Some(new_name))?;
+        }
+        tx.commit().map_err(|e| e.to_string())
     }
 
     pub fn delete_collection(&self, id: &str) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
-        conn.execute("DELETE FROM collections WHERE id = ?1", params![id])
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let name: Option<String> = tx
+            .query_row(
+                "SELECT name FROM collections WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
             .map_err(|e| e.to_string())?;
-        Ok(())
+        let Some(name) = name else {
+            return Ok(());
+        };
+        tx.execute("DELETE FROM collections WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        replace_in_document_collections(&tx, &name, None)?;
+        tx.commit().map_err(|e| e.to_string())
     }
 
     pub fn update_document_filepath(
@@ -509,14 +611,7 @@ impl Database {
     }
 
     pub fn delete_document(&self, id: &str) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
-        let rows_affected = conn
-            .execute("DELETE FROM documents WHERE id = ?1", params![id])
-            .map_err(|e| e.to_string())?;
-        if rows_affected == 0 {
-            return Err(format!("Document not found: {}", id));
-        }
-        Ok(())
+        self.delete_document_with_note_policy(id, false)
     }
 
     /// Permanently removes a document and its owned data while optionally
@@ -534,6 +629,26 @@ impl Database {
                 params![id],
             ).map_err(|e| e.to_string())?;
         }
+        // A review prompt whose every source is about to be deleted goes with
+        // its history and schedule (both cascade). The foreign keys alone would
+        // null both sources and violate the prompt's "has a source" CHECK.
+        // Source notes still attached here are the ones being deleted.
+        tx.execute(
+            "WITH doomed_annotations AS (SELECT id FROM annotations WHERE document_id = ?1),
+                  doomed_notes AS (SELECT id FROM notes WHERE document_id = ?1)
+             DELETE FROM review_prompts
+             WHERE (annotation_id IS NOT NULL OR note_id IS NOT NULL)
+               AND (annotation_id IS NULL OR annotation_id IN (SELECT id FROM doomed_annotations))
+               AND (note_id IS NULL OR note_id IN (SELECT id FROM doomed_notes))",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+        // The full-text index is a virtual table, so no foreign key clears it.
+        tx.execute(
+            "DELETE FROM fts_document_text WHERE document_id = ?1",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
         let rows_affected = tx
             .execute("DELETE FROM documents WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
@@ -1069,6 +1184,9 @@ impl Database {
 }
 
 #[cfg(test)]
+mod library_removal_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use rusqlite::Connection;
@@ -1536,6 +1654,192 @@ mod tests {
     }
 
     #[test]
+    fn test_rename_collection_renames_document_references() {
+        let db = Database::in_memory().unwrap();
+        for (id, name) in [("c1", "Old"), ("c2", "Other")] {
+            db.add_collection(CollectionRecord {
+                id: id.into(),
+                name: name.into(),
+                description: None,
+                created_at: "2026-01-01T00:00:00Z".into(),
+            })
+            .unwrap();
+        }
+        let add = |id: &str, names: &[&str], archived: bool, removed: bool| {
+            let doc: Document = serde_json::from_value(serde_json::json!({
+                "id": id, "title": id, "filepath": format!("/{id}.pdf"),
+                "sha256_hash": id, "page_count": 1,
+                "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+                "provenance": "user_authored", "is_archived": archived,
+                "collections": names,
+                "removed_at": removed.then_some("2026-01-02T00:00:00Z"),
+            }))
+            .unwrap();
+            db.add_document(doc).unwrap();
+        };
+        add("plain", &["Old", "Other"], false, false);
+        add("archived", &["Old"], true, false);
+        add("removed", &["Old"], false, true);
+        // "New" can linger on a document after that collection was deleted.
+        add("merged", &["New", "Other", "Old"], false, false);
+        add("unrelated", &["Older"], false, false);
+        let names = |id: &str| db.get_document_by_id(id).unwrap().unwrap().collections;
+
+        // A duplicate name fails and changes nothing.
+        assert!(db.rename_collection("c1", "Other").is_err());
+        assert!(db.rename_collection("missing", "New").is_err());
+        assert_eq!(names("plain"), vec!["Old", "Other"]);
+        assert!(db
+            .get_collections()
+            .unwrap()
+            .iter()
+            .any(|c| c.name == "Old"));
+
+        db.rename_collection("c1", "New").unwrap();
+        assert_eq!(names("plain"), vec!["New", "Other"]);
+        assert_eq!(names("archived"), vec!["New"]);
+        assert_eq!(names("removed"), vec!["New"]);
+        assert_eq!(names("merged"), vec!["New", "Other"]);
+        assert_eq!(names("unrelated"), vec!["Older"]);
+    }
+
+    #[test]
+    fn test_rename_collection_rolls_back_when_a_document_update_fails() {
+        let db = Database::in_memory().unwrap();
+        db.add_collection(CollectionRecord {
+            id: "c1".into(),
+            name: "Old".into(),
+            description: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        })
+        .unwrap();
+        let doc: Document = serde_json::from_value(serde_json::json!({
+            "id": "d1", "title": "d1", "filepath": "/d1.pdf", "sha256_hash": "d1",
+            "page_count": 1, "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z", "provenance": "user_authored",
+            "collections": ["Old"],
+        }))
+        .unwrap();
+        db.add_document(doc).unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER block_rename BEFORE UPDATE ON documents
+                 BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+            )
+            .unwrap();
+
+        assert!(db.rename_collection("c1", "New").is_err());
+        assert_eq!(db.get_collections().unwrap()[0].name, "Old");
+    }
+
+    fn add_named_collection(db: &Database, id: &str, name: &str) {
+        db.add_collection(CollectionRecord {
+            id: id.into(),
+            name: name.into(),
+            description: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        })
+        .unwrap();
+    }
+
+    fn collection_name(db: &Database, id: &str) -> String {
+        let all = db.get_collections().unwrap();
+        all.into_iter().find(|c| c.id == id).unwrap().name
+    }
+
+    fn add_member(db: &Database, id: &str, names: &[&str], archived: bool, removed: bool) {
+        let doc: Document = serde_json::from_value(serde_json::json!({
+            "id": id, "title": id, "filepath": format!("/{id}.pdf"),
+            "sha256_hash": id, "page_count": 1,
+            "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+            "provenance": "user_authored", "is_archived": archived,
+            "collections": names,
+            "removed_at": removed.then_some("2026-01-02T00:00:00Z"),
+        }))
+        .unwrap();
+        db.add_document(doc).unwrap();
+    }
+
+    #[test]
+    fn test_rename_collection_rejects_case_duplicates() {
+        let db = Database::in_memory().unwrap();
+        add_named_collection(&db, "c1", "Bio");
+        add_named_collection(&db, "c2", "Chem");
+        add_named_collection(&db, "c3", "\u{c9}tude");
+
+        for taken in ["bio", "  BIO  ", "\u{e9}TUDE"] {
+            let error = db.rename_collection("c2", taken).unwrap_err();
+            assert!(error.contains("already exists"), "{error}");
+            assert_eq!(collection_name(&db, "c2"), "Chem");
+        }
+
+        db.rename_collection("c1", "BIO").unwrap();
+        assert_eq!(collection_name(&db, "c1"), "BIO");
+    }
+
+    #[test]
+    fn test_rename_collection_tolerates_existing_case_duplicates() {
+        let db = Database::in_memory().unwrap();
+        add_named_collection(&db, "c1", "Bio");
+        add_named_collection(&db, "c2", "bio");
+
+        db.rename_collection("c2", "bio").unwrap();
+        db.rename_collection("c2", "BIO").unwrap();
+        let error = db.rename_collection("c2", "Bio").unwrap_err();
+        assert!(error.contains("already exists"), "{error}");
+        db.rename_collection("c2", "Biology").unwrap();
+        assert_eq!(collection_name(&db, "c1"), "Bio");
+        assert_eq!(collection_name(&db, "c2"), "Biology");
+    }
+
+    #[test]
+    fn test_delete_collection_removes_document_references() {
+        let db = Database::in_memory().unwrap();
+        add_named_collection(&db, "c1", "Bio");
+        add_named_collection(&db, "c2", "bio");
+        add_named_collection(&db, "c3", "Other");
+        add_member(&db, "plain", &["Bio", "Other"], false, false);
+        add_member(&db, "archived", &["Bio"], true, false);
+        add_member(&db, "removed", &["Bio"], false, true);
+        add_member(&db, "twin", &["bio"], false, false);
+        let names = |id: &str| db.get_document_by_id(id).unwrap().unwrap().collections;
+
+        db.delete_collection("missing").unwrap();
+        db.delete_collection("c1").unwrap();
+        assert_eq!(names("plain"), vec!["Other"]);
+        assert!(names("archived").is_empty());
+        assert!(names("removed").is_empty());
+        assert_eq!(names("twin"), vec!["bio"]);
+
+        // Renaming into the freed name picks up nothing from the deleted collection.
+        db.rename_collection("c2", "Bio").unwrap();
+        assert!(names("archived").is_empty());
+        assert_eq!(names("twin"), vec!["Bio"]);
+    }
+
+    #[test]
+    fn test_delete_collection_rolls_back_when_a_document_update_fails() {
+        let db = Database::in_memory().unwrap();
+        add_named_collection(&db, "c1", "Old");
+        add_member(&db, "d1", &["Old"], false, false);
+        db.conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER block_delete BEFORE UPDATE ON documents
+                 BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+            )
+            .unwrap();
+
+        assert!(db.delete_collection("c1").is_err());
+        assert_eq!(collection_name(&db, "c1"), "Old");
+        let doc = db.get_document_by_id("d1").unwrap().unwrap();
+        assert_eq!(doc.collections, vec!["Old"]);
+    }
+
+    #[test]
     fn test_favourite_archive_last_opened() {
         let db = Database::in_memory().unwrap();
 
@@ -1896,7 +2200,7 @@ mod tests {
             let rows: i64 = conn
                 .query_row("SELECT count(*) FROM migration_metadata", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(rows, 16);
+            assert_eq!(rows, 17);
         }
     }
 
@@ -1957,6 +2261,9 @@ mod tests {
                 conn.execute(&format!("DROP TABLE IF EXISTS {table}"), [])
                     .unwrap();
             }
+            // Migration 17's trigger would otherwise outlive its dropped table.
+            conn.execute("DROP TRIGGER evidence_blocks_keep_source_title", [])
+                .unwrap();
             // Recreate document_versions in its genuine v3-era shape. Migrations
             // 1-3 do not re-run (current_version is 3), so the table must look like
             // a real v3-era table: no page_geometry_json (migration 10) and no
@@ -1994,7 +2301,7 @@ mod tests {
             let rows: i64 = conn
                 .query_row("SELECT count(*) FROM migration_metadata", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(rows, 16);
+            assert_eq!(rows, 17);
             drop(conn);
             // Pre-existing data survived the forward migration.
             let doc = db

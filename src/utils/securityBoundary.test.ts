@@ -107,3 +107,72 @@ describe('Task 5.1 PDF & Webview Security Lockdown (PRD §15.3, FR-8.8, FR-12.14
     expect(sanitized).not.toContain('\x1B');
   });
 });
+
+const DIALOG_MODULE = '@tauri-apps/plugin-dialog';
+
+function listProductionSources(dir: string): string[] {
+  return (fs.readdirSync(dir, { recursive: true }) as string[])
+    .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.(test|d)\.(ts|tsx)$/.test(file))
+    .map((file) => path.join(dir, file));
+}
+
+/** Returns the dialog plugin functions (e.g. 'open', 'save') a source file calls. */
+function dialogFunctionsCalled(source: string): Set<string> {
+  const called = new Set<string>();
+  const escaped = DIALOG_MODULE.replace(/[/.-]/g, '\\$&');
+
+  // Named imports, optionally aliased: import { open as openFileDialog, save } from '...'
+  const namedImport = new RegExp(`import\\s*(?:type\\s+)?\\{([^}]*)\\}\\s*from\\s*['"]${escaped}['"]`, 'g');
+  for (const match of source.matchAll(namedImport)) {
+    for (const spec of match[1].split(',')) {
+      const [imported, alias] = spec.trim().split(/\s+as\s+/);
+      if (!imported) continue;
+      const localName = (alias ?? imported).trim();
+      if (new RegExp(`(^|[^\\w.$])${localName}\\s*\\(`).test(source)) called.add(imported.trim());
+    }
+  }
+
+  // Namespace imports and dynamic imports bound to a name: dialog.save(...)
+  const namespace = new RegExp(
+    `(?:import\\s*\\*\\s*as\\s+(\\w+)\\s+from\\s*|(\\w+)\\s*=\\s*(?:await\\s+)?import\\(\\s*)['"]${escaped}['"]`,
+    'g',
+  );
+  for (const match of source.matchAll(namespace)) {
+    const ns = match[1] ?? match[2];
+    for (const call of source.matchAll(new RegExp(`\\b${ns}\\.(\\w+)\\s*\\(`, 'g'))) {
+      called.add(call[1]);
+    }
+  }
+  return called;
+}
+
+function filesCallingDialogFunction(fn: string): string[] {
+  return listProductionSources(path.resolve(repoRoot, 'src'))
+    .filter((file) => dialogFunctionsCalled(fs.readFileSync(file, 'utf-8')).has(fn))
+    .map((file) => path.relative(repoRoot, file).split(path.sep).join('/'));
+}
+
+describe('dialog plugin permissions match the calls made from src/', () => {
+  const granted = (JSON.parse(fs.readFileSync(capabilitiesPath, 'utf-8')).permissions ?? []) as string[];
+
+  it('detects the known dialog calls, so the checks below cannot pass vacuously', () => {
+    expect(filesCallingDialogFunction('save')).toContain('src/utils/nativeExportDestination.ts');
+    expect(filesCallingDialogFunction('open')).toContain('src/main.tsx');
+  });
+
+  it('grants dialog:allow-save whenever non-test src/ code calls dialog save()', () => {
+    const callers = filesCallingDialogFunction('save');
+    expect(
+      granted.includes('dialog:allow-save') || callers.length === 0,
+      `dialog save() is called from ${callers.join(', ')} but capabilities/default.json lacks dialog:allow-save`,
+    ).toBe(true);
+  });
+
+  it('grants dialog:allow-open whenever non-test src/ code calls dialog open()', () => {
+    const callers = filesCallingDialogFunction('open');
+    expect(
+      granted.includes('dialog:allow-open') || callers.length === 0,
+      `dialog open() is called from ${callers.join(', ')} but capabilities/default.json lacks dialog:allow-open`,
+    ).toBe(true);
+  });
+});

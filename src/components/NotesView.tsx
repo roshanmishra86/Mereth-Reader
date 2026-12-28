@@ -27,6 +27,7 @@ import { formatWikiLink, getForwardLinks, getNoteBacklinks, syncNoteLinks } from
 import type { SplitNoteResult } from '../utils/noteSplit';
 import { getDefaultTemplate, renderTemplate } from '../utils/noteTemplates';
 import { PromptEditorModal } from './PromptEditorModal';
+import { ConfirmPurgeDialog } from './ConfirmPurgeDialog';
 import { NoteEditor, NoteEditorHandle } from './NoteEditor';
 import { EmptyState } from './EmptyState';
 
@@ -272,6 +273,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
       console.error('Failed to restore note from trash:', err);
     }
   };
+
+  const [pendingPurgeId, setPendingPurgeId] = useState<string | null>(null);
 
   const handlePurgeNote = async (id: string) => {
     try {
@@ -551,7 +554,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             onPromoteScratch={handlePromoteScratch}
             onTrash={handleTrashNote}
             onRestoreNote={handleRestoreNote}
-            onPurgeNote={handlePurgeNote}
+            onPurgeNote={setPendingPurgeId}
             onUpdateEvidenceComment={handleUpdateEvidenceComment}
             onReorderEvidence={handleReorderEvidence}
             onDeleteEvidence={handleDeleteEvidence}
@@ -608,12 +611,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       type="button"
                       className="knowledge-source-jump"
                       onClick={() => onNavigateToSource?.(block)}
-                      title="Jump to source in document"
+                      disabled={!block.document_id}
+                      title={block.document_id ? 'Jump to source in document' : 'Source book deleted'}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', width: '100%' }}>
-                        <b>Linked PDF source</b>
-                        <small>p. {block.page_label} ↗</small>
+                        <b>{block.document_id ? 'Linked PDF source' : 'Source book deleted'}</b>
+                        <small>p. {block.page_label}{block.document_id ? ' ↗' : ''}</small>
                       </div>
+                      {!block.document_id && block.source_title && <small>{block.source_title}</small>}
                       <q>{block.quote || 'Linked source'}</q>
                     </button>
 
@@ -697,7 +702,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               <button
                 className="button compact"
                 style={{ color: '#ae1800', borderColor: 'rgba(174,24,0,.3)' }}
-                onClick={() => handlePurgeNote(activeNote.id)}
+                onClick={() => setPendingPurgeId(activeNote.id)}
               >
                 Permanently delete
               </button>
@@ -707,6 +712,16 @@ export const NotesView: React.FC<NotesViewProps> = ({
           )}
         </> : <p className="knowledge-details-empty">Select a knowledge note to see its sources and review state.</p>}
       </aside>
+
+      <ConfirmPurgeDialog
+        item={pendingPurgeId ? 'note' : null}
+        onCancel={() => setPendingPurgeId(null)}
+        onConfirm={() => {
+          const id = pendingPurgeId;
+          setPendingPurgeId(null);
+          if (id) void handlePurgeNote(id);
+        }}
+      />
 
       {/* Remember: Author Prompt Modal (FR-11.1 - FR-11.5) */}
       <PromptEditorModal

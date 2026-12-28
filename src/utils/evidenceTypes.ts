@@ -24,7 +24,8 @@ export interface EvidenceBlockRecord {
   source_kind: EvidenceSourceKind;
   annotation_id?: string | null;
   image_asset_id?: string | null;
-  document_id: string;
+  /** null once the source book has been permanently deleted. */
+  document_id: string | null;
   page_index: number;
   page_label: string;
   quote: string;
@@ -35,6 +36,8 @@ export interface EvidenceBlockRecord {
   created_at: string;
   provenance: Provenance;
   original_provenance?: Provenance | null;
+  /** Title of the source book, recorded when that book is deleted. */
+  source_title?: string;
 }
 
 export interface CreateEvidenceBlockInput {

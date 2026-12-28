@@ -12,6 +12,7 @@ use crate::db::prompts::ReviewPrompt;
 use crate::db::review::{ReviewEvent, ReviewSchedule};
 use crate::db::versions::DocumentVersion;
 use crate::db::{Database, Document};
+use crate::export::destination::write_file;
 use crate::export::markdown::record_export;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -52,6 +53,7 @@ pub fn create_json_backup(
     db: &Database,
     app_dir: &Path,
     destination_file: Option<&str>,
+    approved_fingerprint: Option<&str>,
 ) -> Result<JsonBackupArchive, String> {
     let (
         documents,
@@ -194,7 +196,7 @@ pub fn create_json_backup(
             .map_err(|e| e.to_string())?;
 
         let mut evidence_stmt = conn
-      .prepare("SELECT id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance FROM evidence_blocks")
+      .prepare("SELECT id, note_id, source_kind, annotation_id, image_asset_id, document_id, page_index, page_label, quote, color, tags, user_comment, sort_order, created_at, provenance, original_provenance, source_title FROM evidence_blocks")
       .map_err(|e| e.to_string())?;
         let evidence: Vec<EvidenceBlock> = evidence_stmt
             .query_map([], |row| {
@@ -223,6 +225,7 @@ pub fn create_json_backup(
                     created_at: row.get(13)?,
                     provenance: row.get(14)?,
                     original_provenance: row.get(15)?,
+                    source_title: row.get(16)?,
                 })
             })
             .map_err(|e| e.to_string())?
@@ -456,14 +459,12 @@ pub fn create_json_backup(
     // If destination file is given, write JSON archive
     if let Some(dest_file) = destination_file {
         if !dest_file.trim().is_empty() {
-            let dest_p = Path::new(dest_file);
-            if let Some(parent) = dest_p.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-
             let backup_json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
-            fs::write(dest_p, format!("{backup_json}\n"))
-                .map_err(|e| format!("Failed to write JSON backup: {e}"))?;
+            write_file(
+                dest_file,
+                format!("{backup_json}\n").as_bytes(),
+                approved_fingerprint,
+            )?;
 
             let total_items = (backup.documents.len()
                 + backup.annotations.len()
