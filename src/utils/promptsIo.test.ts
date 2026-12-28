@@ -5,7 +5,6 @@ import {
   getReviewPrompt,
   listReviewPrompts,
   listPromptsForSource,
-  updateReviewPrompt,
   adoptReviewPrompt,
   retireReviewPrompt,
   deleteReviewPrompt,

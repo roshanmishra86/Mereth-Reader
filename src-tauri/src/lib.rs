@@ -143,16 +143,6 @@ fn db_get_diagnostic_counts(state: State<'_, AppState>) -> Result<DiagnosticCoun
 }
 
 #[tauri::command]
-fn db_get_document_by_hash(
-    sha256_hash: String,
-    state: State<'_, AppState>,
-) -> Result<Option<Document>, String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.get_document_by_hash(&sha256_hash)
-}
-
-#[tauri::command]
 fn db_add_document(doc: Document, state: State<'_, AppState>) -> Result<(), String> {
     // Confine the stored filepath to absolute .pdf paths (PRD §15.3 / RK-11): a
     // compromised webview must not seed the library with arbitrary on-disk paths.
@@ -259,13 +249,6 @@ fn db_update_document_filepath(
 }
 
 #[tauri::command]
-fn db_delete_document(id: String, state: State<'_, AppState>) -> Result<(), String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.delete_document(&id)
-}
-
-#[tauri::command]
 fn db_remove_document(id: String, state: State<'_, AppState>) -> Result<(), String> {
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
@@ -321,13 +304,6 @@ fn purge_document(app_dir: &Path, db: &Database, id: &str, keep_notes: bool) -> 
         })?;
     }
     Ok(())
-}
-
-#[tauri::command]
-fn db_get_pages(document_id: String, state: State<'_, AppState>) -> Result<Vec<Page>, String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.get_pages(&document_id)
 }
 
 #[tauri::command]
@@ -410,28 +386,10 @@ fn db_get_settings(state: State<'_, AppState>) -> Result<Vec<Setting>, String> {
 }
 
 #[tauri::command]
-fn db_update_settings(
-    key: String,
-    value: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.update_setting(&key, &value)
-}
-
-#[tauri::command]
 fn db_save_settings(key: String, value: String, state: State<'_, AppState>) -> Result<(), String> {
     let lock = state.db.lock().unwrap();
     let db = lock.as_ref().ok_or("Database not initialized")?;
     db.update_setting(&key, &value)
-}
-
-#[tauri::command]
-fn db_rebuild_index(state: State<'_, AppState>) -> Result<usize, String> {
-    let lock = state.db.lock().unwrap();
-    let db = lock.as_ref().ok_or("Database not initialized")?;
-    db.rebuild_fts_index()
 }
 
 #[tauri::command]
@@ -507,6 +465,28 @@ fn import_managed_document(
         let db = lock.as_ref().ok_or("Database not initialized")?;
         db.add_document(doc)
     })
+}
+
+#[tauri::command]
+fn db_get_linked_annotation_ids(
+    document_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let lock = state.db.lock().unwrap();
+    let db = lock.as_ref().ok_or("Database not initialized")?;
+    db.get_linked_annotation_ids(&document_id)
+}
+
+#[tauri::command]
+fn db_reschedule_review_prompt(
+    prompt_id: String,
+    cloze_index: Option<i64>,
+    due_at: String,
+    state: State<'_, AppState>,
+) -> Result<ReviewSchedule, String> {
+    let lock = state.db.lock().unwrap();
+    let db = lock.as_ref().ok_or("Database not initialized")?;
+    db.reschedule_review_prompt(&prompt_id, cloze_index.unwrap_or(0), &due_at)
 }
 
 #[tauri::command]
@@ -1494,7 +1474,6 @@ pub fn run() {
             db_check_destination,
             db_get_documents,
             db_get_diagnostic_counts,
-            db_get_document_by_hash,
             db_add_document,
             db_update_document_metadata,
             db_toggle_favourite,
@@ -1505,12 +1484,10 @@ pub fn run() {
             db_rename_collection,
             db_delete_collection,
             db_update_document_filepath,
-            db_delete_document,
             db_remove_document,
             db_restore_document,
             db_get_removed_documents,
             db_purge_document,
-            db_get_pages,
             db_get_pages_for_version,
             db_clear_page_cache,
             db_upsert_page_for_version,
@@ -1519,9 +1496,7 @@ pub fn run() {
             db_get_jobs,
             db_update_job,
             db_get_settings,
-            db_update_settings,
             db_save_settings,
-            db_rebuild_index,
             db_save_reading_session,
             db_get_reading_session,
             db_add_annotation,
@@ -1560,6 +1535,7 @@ pub fn run() {
             db_update_evidence_block_order,
             db_update_evidence_block_comment,
             db_delete_evidence_block,
+            db_get_linked_annotation_ids,
             db_add_note_link,
             db_get_forward_links,
             db_get_note_backlinks,
@@ -1578,6 +1554,7 @@ pub fn run() {
             db_get_due_review_prompts,
             db_record_review_event,
             db_undo_review_event,
+            db_reschedule_review_prompt,
             db_get_review_schedule,
             db_get_review_history,
             db_get_recent_review_events,

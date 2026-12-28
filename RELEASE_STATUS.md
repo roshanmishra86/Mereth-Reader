@@ -127,7 +127,7 @@ release-specific evidence above or make the incomplete suite green.
 - This is pre-release software; maintain independent backups of source PDFs and
   research data.
 - Review CSV/TSV are exposed through the native destination picker.
-  Annotated-PDF copy is listed but unavailable because no native writer command
+  Annotated-PDF copy is unavailable and not offered for export: no native writer command
   exists yet.
 - Exports cannot be cancelled. Atomic writes and confirmed overwrites are
   implemented in source after v0.1.5 and tested on Linux, not on Windows.

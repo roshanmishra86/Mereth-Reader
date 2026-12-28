@@ -34,6 +34,8 @@ export function filterDocuments(
   const query = options.searchQuery ? options.searchQuery.trim().toLowerCase() : '';
 
   return documents.filter((doc) => {
+    if (Boolean(doc.removed_at) !== (options.category === 'recently_removed')) return false;
+
     // 1. Search Query filter (matches title, author, subject, tags, collections, filepath)
     if (query) {
       const matchTitle = doc.title.toLowerCase().includes(query);
@@ -51,7 +53,7 @@ export function filterDocuments(
     // 2. Category Filter
     switch (options.category) {
       case 'recently_removed':
-        return Boolean(doc.removed_at);
+        return true;
       case 'favourites':
         return Boolean(doc.is_favourite) && !doc.is_archived;
 
@@ -74,7 +76,7 @@ export function filterDocuments(
 
       case 'all':
       default:
-        return !doc.is_archived && !doc.removed_at;
+        return !doc.is_archived;
     }
   });
 }

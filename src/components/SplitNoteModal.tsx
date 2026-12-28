@@ -3,7 +3,7 @@ import { Icon } from './icons';
  * Task 4.3 — Split Note Modal with real-time atomicity linting (PRD R3, FR-10.6).
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import type { NoteRecord } from '../utils/notesTypes';
 import { validateConceptTitleGuidance } from '../utils/notesTypes';
 import { splitNoteContent, SplitNoteResult } from '../utils/noteSplit';
@@ -26,6 +26,13 @@ export const SplitNoteModal: React.FC<SplitNoteModalProps> = ({
 }) => {
   const [newTitle, setNewTitle] = useState('');
   const [additionalProse, setAdditionalProse] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setNewTitle('');
+      setAdditionalProse('');
+    }
+  }, [isOpen]);
   const trapRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose });
 
   const guidance = useMemo(() => validateConceptTitleGuidance(newTitle), [newTitle]);
@@ -48,8 +55,8 @@ export const SplitNoteModal: React.FC<SplitNoteModalProps> = ({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="split-modal-title">
-      <div ref={trapRef} className="modal-card split-note-modal">
-        <h2 id="split-modal-title">Split into Atomic Concept Note (FR-10.6)</h2>
+      <div ref={trapRef} className="modal split-note-modal">
+        <h2 id="split-modal-title">Split into Atomic Concept Note</h2>
         <p className="modal-description">
           The selected passage will be extracted into a new concept note, and a forward link will be inserted in this note.
         </p>
@@ -71,7 +78,7 @@ export const SplitNoteModal: React.FC<SplitNoteModalProps> = ({
           />
           {!guidance.isStrongTitle && newTitle.trim().length > 0 && (
             <p className="atomicity-hint warning">
-              ⚠️ {guidance.suggestion}
+              {guidance.suggestion}
             </p>
           )}
           {guidance.isStrongTitle && newTitle.trim().length > 0 && (

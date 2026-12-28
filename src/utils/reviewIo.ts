@@ -88,3 +88,15 @@ export async function undoReviewEventIpc(
   });
 }
 
+export async function rescheduleReviewPrompt(
+  promptId: string,
+  dueAt: string,
+  clozeIndex?: number
+): Promise<FsrsScheduleState> {
+  return invoke<FsrsScheduleState>('db_reschedule_review_prompt', {
+    promptId,
+    clozeIndex: clozeIndex ?? 0,
+    dueAt,
+  });
+}
+

@@ -98,7 +98,7 @@ describe('Library removal (task 6.11)', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Read' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Record from Library' }));
-    await screen.findByRole('heading', { name: 'All Documents' });
+    await screen.findByRole('heading', { name: 'All documents' });
     expect(argsOf('db_remove_document')).toEqual([{ id: 'doc-1' }]);
     expect(evict).toHaveBeenCalledWith('doc-1');
     expect(screen.getByText('Local-first PDF reader')).toBeTruthy();
@@ -113,7 +113,7 @@ describe('Library removal (task 6.11)', () => {
     fireEvent.click(button('Restore'));
     await waitFor(() => expect(card()).toBeNull());
     expect(argsOf('db_restore_document')).toEqual([{ id: 'doc-1' }]);
-    fireEvent.click(button(/All Documents/));
+    fireEvent.click(button(/All documents/));
     expect(card()).not.toBeNull();
   });
 

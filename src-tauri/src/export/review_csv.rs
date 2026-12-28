@@ -80,7 +80,9 @@ pub fn export_review_csv(
             SELECT e.user_response FROM review_events e
             WHERE e.prompt_id = p.id AND e.cloze_index = COALESCE(s.cloze_index, 0)
             ORDER BY e.reviewed_at DESC, e.rowid DESC LIMIT 1
-          ), '')
+          ), ''),
+          COALESCE(p.annotation_id, ''),
+          COALESCE(p.note_id, '')
          FROM review_prompts p
          LEFT JOIN review_schedule s ON p.id = s.prompt_id
          LEFT JOIN annotations a ON a.id = p.annotation_id
@@ -112,6 +114,8 @@ pub fn export_review_csv(
                 let page_label: String = row.get(17)?;
                 let note_title: String = row.get(18)?;
                 let last_response: String = row.get(19)?;
+                let annotation_id: String = row.get(20)?;
+                let note_id: String = row.get(21)?;
 
                 Ok(vec![
                     id,
@@ -128,6 +132,8 @@ pub fn export_review_csv(
                     last_reviewed_at,
                     last_outcome,
                     created_at,
+                    annotation_id,
+                    note_id,
                     provenance,
                     cloze_index.to_string(),
                     source_reference(&document_title, &page_label, &note_title),
@@ -158,6 +164,8 @@ pub fn export_review_csv(
         "last_reviewed_at",
         "last_outcome",
         "created_at",
+        "annotation_id",
+        "note_id",
         "provenance",
         "cloze_index",
         "source_reference",

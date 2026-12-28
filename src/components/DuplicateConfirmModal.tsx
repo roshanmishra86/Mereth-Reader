@@ -1,6 +1,4 @@
 import { Icon } from './icons';
-import React from 'react';
-import { DocumentRecord } from '../utils/pdfImport';
 import { DuplicateConfirmationState, DuplicateResolutionAction } from '../utils/duplicateCheck';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { evaluateResilientState } from '../utils/resilientStateMatrix';

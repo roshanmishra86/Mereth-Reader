@@ -1,7 +1,7 @@
 import { Icon } from './icons';
 import { useState, useEffect, useRef, useId } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { interceptExternalLink } from '../utils/securityBoundary';
+import { interceptExternalLink } from '../utils/externalLinkPolicy';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export interface ExternalLinkModalProps {
@@ -91,19 +91,19 @@ export function ExternalLinkModal({ url, isOpen, onClose }: ExternalLinkModalPro
           External websites operate outside Mereth Reader&apos;s local-first offline security boundary.
         </p>
 
-        <div style={{ margin: '14px 0', padding: '10px 12px', background: '#eae9e9', border: '1px solid rgba(32,30,29,.4)' }}>
-          <div style={{ fontSize: '11px', color: '#605d5d', marginBottom: '4px' }}>
-            Domain: <strong style={{ color: '#201e1d' }}>{domain}</strong>
+        <div style={{ margin: '14px 0', padding: '10px 12px', background: 'var(--color-surface)', border: '1px solid var(--color-divider)' }}>
+          <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
+            Domain: <strong style={{ color: 'var(--color-text)' }}>{domain}</strong>
           </div>
           <div
             style={{
               fontFamily: 'monospace',
               fontSize: '11px',
               wordBreak: 'break-all',
-              color: decision.allow ? '#201e1d' : '#ae1800',
+              color: decision.allow ? 'var(--color-text)' : 'var(--color-accent-700)',
               padding: '6px',
-              background: '#f3f2f2',
-              border: '1px solid rgba(32,30,29,.2)',
+              background: 'var(--color-bg)',
+              border: '1px solid var(--color-divider-soft)',
             }}
           >
             {url}

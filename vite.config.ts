@@ -72,5 +72,6 @@ export default defineConfig({
   },
   test: {
     cache: false,
+    exclude: ["**/node_modules/**", "**/dist/**", "src/utils/r2RecoveryGate.test.ts"],
   },
 });

@@ -25,10 +25,9 @@ interface ReaderToolbarProps {
   onZoomChange: (action: "in" | "out" | "reset" | "fit-width" | "fit-page" | "set", value?: number) => void;
   rotation: RotationAngle;
   onRotateChange: (direction: "cw" | "ccw") => void;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
 
   // Search State
+  searchFocusTrigger?: number;
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   searchOptions: SearchOptions;
@@ -58,7 +57,28 @@ interface ReaderToolbarProps {
 
 export function ReaderToolbar(props: ReaderToolbarProps) {
   const [showSearchSnippetBox, setShowSearchSnippetBox] = useState(false);
+  const [pageInputDraft, setPageInputDraft] = useState(String(props.currentPage));
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setPageInputDraft(String(props.currentPage));
+  }, [props.currentPage]);
+
+  useEffect(() => {
+    if (!props.searchFocusTrigger) return;
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  }, [props.searchFocusTrigger]);
+
+  const commitPageDraft = (raw: string) => {
+    const parsed = Number.parseInt(raw.trim(), 10);
+    if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= props.totalPages) {
+      if (parsed !== props.currentPage) props.onPageChange(parsed);
+      setPageInputDraft(String(parsed));
+    } else {
+      setPageInputDraft(String(props.currentPage));
+    }
+  };
 
 const canGoBack = props.historyState.currentIndex > 0;
   const canGoForward = props.historyState.currentIndex < props.historyState.stack.length - 1;
@@ -157,27 +177,37 @@ const canGoBack = props.historyState.currentIndex > 0;
       {/* Page Navigation Box */}
       <span className="page-control" title="Current page and page label">
         <input
-          type="number"
-          min={1}
-          max={props.totalPages}
-          value={props.currentPage}
+          type="text"
+          inputMode="numeric"
+          value={pageInputDraft}
           onChange={(e) => {
-            const val = Number(e.target.value);
-            if (!Number.isNaN(val) && val >= 1 && val <= props.totalPages) {
-              props.onPageChange(val);
+            const digitsOnly = e.target.value.replace(/[^\d]/g, '');
+            setPageInputDraft(digitsOnly);
+          }}
+          onBlur={() => commitPageDraft(pageInputDraft)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitPageDraft(pageInputDraft);
+              e.currentTarget.blur();
+            } else if (e.key === 'Escape') {
+              setPageInputDraft(String(props.currentPage));
+              e.currentTarget.blur();
             }
           }}
           aria-label="Target page number"
           style={{
-            width: '2.8rem',
+            width: '2.6rem',
             textAlign: 'center',
-            background: 'transparent',
-            border: '1px solid var(--border-color, #ccc)',
-            borderRadius: '4px',
+            background: 'var(--color-bg)',
+            border: '1px solid var(--color-divider)',
+            borderRadius: 0,
             color: 'inherit',
+            padding: '2px 4px',
+            fontSize: '12px',
           }}
         />
-        <small>/ {props.totalPages} · {displayLabel !== String(props.currentPage) ? `(${fullBadge})` : `p. ${props.currentPage}`}</small>
+        <small>/ {props.totalPages}{displayLabel !== String(props.currentPage) ? ` · (${fullBadge})` : ''}</small>
       </span>
 
       <div className="toolbar-rule" />
@@ -301,27 +331,13 @@ const canGoBack = props.historyState.currentIndex > 0;
         >
           +
         </button>
-        <button
-          className={`outline-button ${props.zoomMode === 'fit-width' ? 'active' : ''}`}
-          onClick={() => props.onZoomChange('fit-width')}
-          title={formatControlTooltip('Fit Page Width', 'view.zoom.fitWidth')}
-        >
-          Fit Width
-        </button>
-        <button
-          className={`outline-button ${props.zoomMode === 'fit-page' ? 'active' : ''}`}
-          onClick={() => props.onZoomChange('fit-page')}
-          title={formatControlTooltip('Fit Entire Page', 'view.zoom.fitPage')}
-        >
-          Fit Page
-        </button>
       </div>
 
       <div className="toolbar-rule" />
 
       {/* Advanced Full-Text Reader Search Box */}
       <div className="search-control-container" style={{ position: 'relative' }}>
-        <label className="search-control" title={formatControlTooltip('Search document text layer (NO AI)', 'search.focus')}>
+        <label className="search-control" title={formatControlTooltip('Search document text layer', 'search.focus')}>
           <Icon name="search" />
           <input
             ref={searchInputRef}
@@ -432,15 +448,6 @@ const canGoBack = props.historyState.currentIndex > 0;
         title="Open another PDF"
       >
         Open PDF
-      </button>
-
-      {/* Presentation / Fullscreen Button */}
-      <button
-        className={`outline-button ${props.isFullscreen ? 'active' : ''}`}
-        onClick={props.onToggleFullscreen}
-        title={formatControlTooltip('Presentation / Fullscreen mode', 'mode.readingOnly')}
-      >
-        {props.isFullscreen ? 'Exit Presentation' : 'Presentation'}
       </button>
 
       {/* Reading Only Toggle */}

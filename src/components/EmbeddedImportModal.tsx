@@ -80,8 +80,8 @@ export function EmbeddedImportModal({
         <button className="modal-close" onClick={onCancel} disabled={busy} aria-label="Close"><Icon name="x" /></button>
         <h2 id="embedded-import-title">Import embedded annotations</h2>
         <p>
-          This PDF carries {counts.newCount + counts.duplicateCount} annotati{counts.newCount + counts.duplicateCount === 1 ? 'on' : 'ons'} it
-          was authored with{counts.newCount + counts.duplicateCount === 1 ? '' : 's'}. Importing copies them into editable Reader
+          This PDF carries {counts.newCount + counts.duplicateCount} {counts.newCount + counts.duplicateCount === 1 ? 'annotation' : 'annotations'} it
+          was authored with. Importing copies them into editable Reader
           records with <b>deterministic_transform</b> provenance (never presented as your own writing) — the PDF itself is never
           modified. Nothing is imported until you press Import.
         </p>

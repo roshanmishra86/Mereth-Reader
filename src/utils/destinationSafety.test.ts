@@ -28,6 +28,8 @@ describe('destination safety (FR-14.6)', () => {
 
   it('suggests copy names without mistaking folder dots for extensions', () => {
     expect(suggestCopyPath('reviews.csv')).toBe('reviews copy.csv');
+    expect(suggestCopyPath('/v1.2/reviews')).toBe('/v1.2/reviews copy');
+    expect(suggestCopyPath('C:\\v1.2\\.notes')).toBe('C:\\v1.2\\.notes copy');
     expect(suggestCopyPath('reviews')).toBe('reviews copy');
     expect(suggestCopyPath('/home/a.b/reviews')).toBe('/home/a.b/reviews copy');
     expect(suggestCopyPath('C:\\v1.2\\export')).toBe('C:\\v1.2\\export copy');

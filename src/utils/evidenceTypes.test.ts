@@ -3,7 +3,6 @@ import {
   createEvidenceBlockFromAnnotation,
   buildEvidenceDeepLink,
   parseEvidenceDeepLink,
-  EvidenceBlockRecord,
 } from './evidenceTypes';
 import type { AnnotationRecord } from './annotationTypes';
 import type { DocumentRecord } from './pdfImport';

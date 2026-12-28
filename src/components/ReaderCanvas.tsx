@@ -259,9 +259,13 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
+  const lastHandledNavNonceRef = useRef<number | null>(null);
+
   // Maintain reading position anchor across zoom and rotation changes
   useEffect(() => {
-    if (!anchorRef.current || scrollToPageRequest !== null) return;
+    const hasPendingNav =
+      scrollToPageRequest !== null && scrollToPageRequest.nonce !== lastHandledNavNonceRef.current;
+    if (!anchorRef.current || hasPendingNav) return;
     const el = scrollRef.current;
     if (!el || rowLayouts.length === 0) return;
     const targetRow =
@@ -282,6 +286,7 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     explicitNavRequestRef.current = true;
     const el = scrollRef.current;
     if (!el || rowLayouts.length === 0) return;
+    lastHandledNavNonceRef.current = scrollToPageRequest.nonce;
     const rowIndex = findRowIndexForPage(
       rowLayouts.map((row, index) => ({ rowIndex: index, leftPage: row.leftPage, rightPage: row.rightPage })),
       scrollToPageRequest.page
@@ -289,6 +294,7 @@ export function ReaderCanvas(props: ReaderCanvasProps) {
     const target = rowLayouts[rowIndex];
     if (target) {
       el.scrollTo({ top: Math.max(0, target.top - 8) });
+      anchorRef.current = { page: scrollToPageRequest.page, percentDown: 0 };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollToPageRequest?.nonce]);

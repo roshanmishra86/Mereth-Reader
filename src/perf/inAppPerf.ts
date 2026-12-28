@@ -23,7 +23,7 @@
  * `scripts/assert_inapp_perf.py` checks every budget.
  */
 import { invoke } from '@tauri-apps/api/core';
-import { perfMark, perfMarks } from './perfMark';
+import { perfMarks } from './perfMark';
 
 // ---------------------------------------------------------------- plumbing ----
 
@@ -104,21 +104,9 @@ function capturedCanvasState(): number[] {
   return sig;
 }
 
-function byLabel(selector: string, label: string): HTMLElement | null {
-  const el = document.querySelector<HTMLElement>(selector);
-  return el;
-}
-
 function railButton(text: string): HTMLElement | null {
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.rail-item'));
   return buttons.find((b) => b.textContent?.trim().includes(text)) ?? null;
-}
-
-function clickByText(root: ParentNode, selector: string, text: string): HTMLElement | null {
-  const els = Array.from(root.querySelectorAll<HTMLElement>(selector));
-  const hit = els.find((el) => el.textContent?.trim().includes(text)) ?? null;
-  if (hit) (hit as HTMLElement).click();
-  return hit;
 }
 
 function setInputValue(input: HTMLInputElement, value: string): void {
@@ -155,7 +143,6 @@ export interface InAppPerfReport {
   marks: Array<{ name: string; at: number }>;
 }
 
-const POLL_MS = 150;
 const DEADLINE_MS = 4 * 60 * 1000; // 4 minutes hard cap for the whole run
 
 // StrictMode mounts the app twice in dev, so the importer can invoke this

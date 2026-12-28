@@ -43,6 +43,7 @@ export function NotesWorkspace({
   const deferredQuery = useDeferredValue(query);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [showInspector, setShowInspector] = useState(false);
   const activeAnnotations = useMemo(() => annotations.filter((item) => !item.deleted_at), [annotations]);
   const visible = useMemo(() => {
     const needle = deferredQuery.trim().toLocaleLowerCase();
@@ -72,21 +73,13 @@ export function NotesWorkspace({
     if (page >= pageCount) setPage(pageCount - 1);
   }, [page, pageCount]);
 
-  return <section className="notes-workspace">
-    <aside className="knowledge-sidebar">
-      <header>Notes</header>
-      <nav aria-label="Annotation filters">{FILTERS.map((item) => <button key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => setFilter(item.id)}><span>{item.label}</span><small>{counts.get(item.id) ?? 0}</small></button>)}</nav>
-      <div className="knowledge-side-section"><b>Sources</b>{document ? <button className="source-active" onClick={onOpenReader}><span>{document.title}</span><small>{activeAnnotations.length}</small></button> : <p>Open a PDF to collect annotations.</p>}</div>
-      <div className="knowledge-side-section notes-workflow-help"><b>Workflow</b><p>Capture in Reader, organise here, then link durable ideas into Knowledge.</p></div>
-      <footer><span>Local storage</span><small>On this device</small></footer>
-    </aside>
-
+  return <section className={`notes-workspace${showInspector ? ' show-inspector' : ''}`}>
     <main className="annotations-main">
-      <header className="annotations-titlebar"><div><span className="eyebrow">Source annotations</span><h1>{document?.title ?? 'Notes'}</h1><p>{activeAnnotations.length} annotations preserving page and source context</p></div><button className="button primary" onClick={onOpenReader} disabled={!document}>Open PDF</button></header>
-      <div className="annotation-filter-chips" role="group" aria-label="Annotation type">{FILTERS.map((item) => <button key={item.id} className={filter === item.id ? 'active' : ''} onClick={() => setFilter(item.id)}>{item.label.replace(' annotations', '')}<small>{counts.get(item.id) ?? 0}</small></button>)}</div>
-      <div className="annotations-toolbar"><label><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search annotations…" /></label><span>{filter === 'all' ? 'All annotation types' : annotationLabel(filter)}</span></div>
+      <header className="annotations-titlebar"><div><span className="eyebrow">Source annotations</span><h1>{document?.title ?? 'Notes'}</h1><p>{activeAnnotations.length} {activeAnnotations.length === 1 ? 'annotation' : 'annotations'}</p></div><div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}><button type="button" className="button notes-inspector-toggle" onClick={() => setShowInspector((prev) => !prev)} aria-expanded={showInspector}>{showInspector ? 'Hide details' : 'Details'}</button><button className="button primary" onClick={onOpenReader}>Go to reader</button></div></header>
+      <div className="annotation-filter-chips" role="group" aria-label="Annotation type">{FILTERS.map((item) => <button key={item.id} aria-pressed={filter === item.id} className={filter === item.id ? 'active' : ''} onClick={() => setFilter(item.id)}>{item.label.replace(' annotations', '')}<small>{counts.get(item.id) ?? 0}</small></button>)}</div>
+      <div className="annotations-toolbar"><label><span aria-hidden="true">⌕</span><input aria-label="Search annotations" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search annotations…" /></label></div>
       <div className="annotation-feed">
-        {pageItems.length === 0 ? <div className="annotation-feed-empty"><b>No annotations here yet</b><p>Highlight, underline, clip, or comment on a passage in the reader. It will appear here with its exact page context.</p><button className="button" onClick={onOpenReader}>Go to reader</button></div> : pageItems.map((item) => <article key={item.id} className={`annotation-feed-item${selected?.id === item.id ? ' selected' : ''}`} onClick={() => setSelectedId(item.id)} onDoubleClick={() => onOpenAnnotation(item)} tabIndex={0}>
+        {pageItems.length === 0 ? <div className="annotation-feed-empty"><b>No annotations here yet</b><p>Highlight, underline, clip, or comment on a passage in the reader. It will appear here with its exact page context.</p></div> : pageItems.map((item) => <article key={item.id} className={`annotation-feed-item${selected?.id === item.id ? ' selected' : ''}`} onClick={() => setSelectedId(item.id)} onDoubleClick={() => onOpenAnnotation(item)} tabIndex={0}>
           <i className={`annotation-type-${item.color}`} /><span className="annotation-page">p. {item.page_label}</span><span className="annotation-kind">{annotationLabel(item.annotation_type)}</span><time>{new Date(item.updated_at).toLocaleDateString()}</time>
           {item.quote && <q>{item.quote}</q>}{item.comment && <p><b>My note</b>{item.comment}</p>}<span className="annotation-tags">{item.tags.map((tag) => <em key={tag}>{tag}</em>)}</span>
           <footer className="annotation-card-actions"><button onClick={(event) => { event.stopPropagation(); onOpenAnnotation(item); }}>Open PDF</button>{onLinkAnnotation && <button onClick={(event) => { event.stopPropagation(); onLinkAnnotation(item); }}>Link to note</button>}{onRememberAnnotation && <button className={rememberedAnnotationIds.has(item.id) ? 'remembered' : ''} onClick={(event) => { event.stopPropagation(); onRememberAnnotation(item); }}>{rememberedAnnotationIds.has(item.id) ? 'Remembered' : 'Remember'}</button>}</footer>

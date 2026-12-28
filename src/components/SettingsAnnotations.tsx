@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_ANNOTATION_PALETTE, PaletteEntry } from '../utils/annotationTypes';
 import { isValidPalette } from '../utils/annotationPalette';
 
@@ -17,6 +17,10 @@ export function SettingsAnnotations({ palette, onSavePalette }: SettingsAnnotati
   const [draft, setDraft] = useState<PaletteEntry[]>(palette);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setDraft(palette);
+  }, [palette]);
+
   const updateEntry = (index: number, patch: Partial<PaletteEntry>) => {
     setError(null);
     setDraft((prev) => prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)));
@@ -24,7 +28,8 @@ export function SettingsAnnotations({ palette, onSavePalette }: SettingsAnnotati
 
   const addEntry = () => {
     setError(null);
-    const n = draft.length;
+    let next = draft.length + 1;
+    while (draft.some(entry => entry.key === `custom-${next}`)) next++;
     const usedColors = new Set(draft.map((e) => e.color));
     let color = '';
     for (const hex of ['#e8a33d', '#b070d0', '#57a7a7', '#cd7f57', '#6773c4', '#3f9d58']) {
@@ -39,7 +44,7 @@ export function SettingsAnnotations({ palette, onSavePalette }: SettingsAnnotati
     }
     setDraft((prev) => [
       ...prev,
-      { key: `custom-${n + 1}`, color, label: `Custom ${n + 1}` },
+      { key: `custom-${next}`, color, label: `Custom ${next}` },
     ]);
   };
 

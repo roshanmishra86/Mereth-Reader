@@ -184,6 +184,16 @@ function evictDocumentCacheIfNeeded(): void {
   }
 }
 
+export class PdfPasswordError extends Error {
+  readonly code: 'need_password' | 'incorrect_password';
+
+  constructor(code: 'need_password' | 'incorrect_password', message?: string) {
+    super(message ?? (code === 'incorrect_password' ? 'Incorrect PDF password' : 'PDF requires a password'));
+    this.name = 'PdfPasswordError';
+    this.code = code;
+  }
+}
+
 /**
  * Builds the enforced pdf.js load parameters. Kept pure and exported so the
  * security posture (R0.7 / FR-8.8) is unit-testable without a DOM.
@@ -195,11 +205,13 @@ export interface PdfJsLoadConfig {
   cMapUrl: string;
   cMapPacked: boolean;
   standardFontDataUrl: string;
+  password?: string;
 }
 
 export function buildPdfJsLoadConfig(
   data: Uint8Array,
-  assetBaseUrl: string = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
+  assetBaseUrl: string = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/',
+  password?: string
 ): PdfJsLoadConfig {
   const base = assetBaseUrl.endsWith('/') ? assetBaseUrl : `${assetBaseUrl}/`;
   return {
@@ -209,6 +221,7 @@ export function buildPdfJsLoadConfig(
     cMapUrl: `${base}pdfjs/cmaps/`,
     cMapPacked: true,
     standardFontDataUrl: `${base}pdfjs/standard_fonts/`,
+    ...(password !== undefined && password !== '' ? { password } : {}),
   };
 }
 
@@ -231,7 +244,11 @@ async function fetchPdfBytes(documentId: string, openGeneration: number): Promis
  * to render its first page — page text extraction is deliberately NOT part of
  * this path (see extractPdfPageTexts).
  */
-export async function loadPdfDocument(documentId: string, openGeneration = 0): Promise<LoadedPdfInfo | null> {
+export async function loadPdfDocument(
+  documentId: string,
+  openGeneration = 0,
+  password?: string
+): Promise<LoadedPdfInfo | null> {
   const cacheKey = `${documentId}:${openGeneration}`;
   const cached = pdfDocCache.get(cacheKey);
   if (cached) {
@@ -248,7 +265,7 @@ export async function loadPdfDocument(documentId: string, openGeneration = 0): P
       return null;
     }
 
-    const loadingTask = pdfjsLib.getDocument(buildPdfJsLoadConfig(uint8));
+    const loadingTask = pdfjsLib.getDocument(buildPdfJsLoadConfig(uint8, undefined, password));
     const doc = await loadingTask.promise;
     const outline = await extractOutline(doc);
 
@@ -265,6 +282,11 @@ export async function loadPdfDocument(documentId: string, openGeneration = 0): P
 
     return { doc, numPages: doc.numPages, outline };
   } catch (err) {
+    if (err instanceof Error && err.name === 'PasswordException') {
+      const errCode = (err as { code?: number }).code;
+      const reason = errCode === 2 ? 'incorrect_password' : 'need_password';
+      throw new PdfPasswordError(reason, err.message);
+    }
     console.error('Failed to load PDF with pdfjs-dist:', err);
     return null;
   }

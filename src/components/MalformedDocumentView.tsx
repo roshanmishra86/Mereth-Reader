@@ -1,4 +1,3 @@
-import React from 'react';
 import { DocumentRecord } from '../utils/pdfImport';
 import { evaluateResilientState } from '../utils/resilientStateMatrix';
 

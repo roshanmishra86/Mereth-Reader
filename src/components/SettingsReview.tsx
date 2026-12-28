@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReviewQueuePreferences } from '../utils/queueControls';
 
 interface SettingsReviewProps {
@@ -10,6 +10,10 @@ const DEFAULTS: ReviewQueuePreferences = { dailyCardLimit: 20, dailyTimeLimitMin
 
 export function SettingsReview({ preferences = DEFAULTS, onChange }: SettingsReviewProps) {
   const [draft, setDraft] = useState(preferences);
+
+  useEffect(() => {
+    setDraft(preferences);
+  }, [preferences.dailyCardLimit, preferences.dailyTimeLimitMinutes, preferences.queuePaused]);
   const update = (patch: Partial<ReviewQueuePreferences>) => {
     const next = { ...draft, ...patch };
     setDraft(next);
@@ -18,9 +22,8 @@ export function SettingsReview({ preferences = DEFAULTS, onChange }: SettingsRev
 
   return (
     <div className="settings-review-view">
-      <span className="eyebrow">FR-11.10 FR-11.11</span>
       <h1>Review queue</h1>
-      <p>Set a calm daily limit. Cards beyond the limit remain due for another day; there are no streaks to lose.</p>
+      <p>Cards beyond your daily limit stay due.</p>
       <div className="destination-rule" />
       <section className="setting-group">
         <h3>Daily budget</h3>

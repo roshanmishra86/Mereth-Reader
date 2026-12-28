@@ -192,6 +192,26 @@ mod tests {
         assert!(note_content.contains("> Evidence quote for export"));
         assert!(note_content.contains("— Page 1 (Test Document)"));
         assert!(note_content.contains("**Comment:** Export test comment"));
+
+        // Scratch notes must be excluded from polished Markdown exports.
+        let scratch = Note {
+            id: "scratch-1".to_string(),
+            note_type: "scratch".to_string(),
+            title: "Temporary workpad".to_string(),
+            body_markdown: "Draft thoughts".to_string(),
+            document_id: Some(doc.id.clone()),
+            deleted_at: None,
+            created_at: "2026-08-21T00:00:00Z".to_string(),
+            updated_at: "2026-08-21T00:00:00Z".to_string(),
+            provenance: "user_authored".to_string(),
+            original_provenance: None,
+        };
+        db.add_note(&scratch).unwrap();
+        let export_dir2 = tmp.path().join("exported_markdown_2");
+        let manifest2 =
+            export_markdown_package(&db, tmp.path(), &export_dir2.to_string_lossy(), None).unwrap();
+        assert_eq!(manifest2.notes.len(), 1);
+        assert!(!export_dir2.join("notes/scratch-1.md").exists());
     }
 
     #[test]
@@ -292,7 +312,9 @@ mod tests {
 
         let csv_content = std::fs::read_to_string(&csv_file).unwrap();
         assert!(csv_content.starts_with("id,prompt_type,question,answer,cue,priority,status"));
+        assert!(csv_content.contains("annotation_id,note_id,provenance"));
         assert!(csv_content.contains("Why is retrieval practice effective?"));
+        assert!(csv_content.contains("ann-1"));
 
         let tsv_file = tmp.path().join("reviews.tsv");
         let count_tsv =

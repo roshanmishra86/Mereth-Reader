@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { SHORTCUT_LIST, checkShortcutCollision } from './shortcutUtils';
-import { calculateContrastRatio, meetsWcagAA } from './contrastChecker';
+import { meetsWcagAA } from './contrastChecker';
 import { findFocusableElements, getNextFocusableElement } from './focusTrap';
 import { paletteLabelFor, DEFAULT_ANNOTATION_PALETTE } from './annotationTypes';
 import fs from 'node:fs';

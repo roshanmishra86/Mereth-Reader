@@ -65,6 +65,14 @@ describe('libraryUtils', () => {
     },
   ];
 
+  it('isolates removed records across all library filters', () => {
+    const removed = sampleDocs.map(doc => ({ ...doc, removed_at: '2026-08-07' }));
+    for (const category of ['all', 'archive', 'favourites', 'recents', 'collection', 'tag'] as const) {
+      expect(filterDocuments(removed, { category, collectionName: 'Psychology', tagName: 'Education' })).toEqual([]);
+    }
+    expect(filterDocuments([...sampleDocs, ...removed], { category: 'recently_removed', searchQuery: 'load' })).toEqual([removed[0]]);
+  });
+
   it('filters documents by category: favourites, recents, archive, all', () => {
     const favs = filterDocuments(sampleDocs, { category: 'favourites' });
     expect(favs.length).toBe(1);

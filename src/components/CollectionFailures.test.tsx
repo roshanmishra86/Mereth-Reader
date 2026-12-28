@@ -127,7 +127,7 @@ describe('renaming a collection in memory', () => {
       />
     );
     const { rerender } = render(view());
-    fireEvent.click(screen.getByRole('button', { name: /📁 Systems/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Systems/ }));
     fireEvent.click(screen.getByTitle('Manage collections'));
 
     rename();
@@ -194,7 +194,7 @@ describe('deleting a collection in memory', () => {
         onRemoveDocument={noop} onRestoreDocument={noop} onPurgeDocument={async () => {}}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /📁 Systems/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Systems/ }));
     fireEvent.click(screen.getByTitle('Manage collections'));
 
     remove();

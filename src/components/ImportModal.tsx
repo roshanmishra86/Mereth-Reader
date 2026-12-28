@@ -83,9 +83,11 @@ export function ImportModal({
   React.useEffect(() => {
     if (!isOpen || !isTauri()) return;
 
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     getCurrentWindow()
       .onDragDropEvent((event) => {
+        if (cancelled) return;
         if (event.payload.type === 'enter' || event.payload.type === 'over') {
           setIsDragOver(true);
           return;
@@ -104,12 +106,21 @@ export function ImportModal({
         }
         void processFilePath(filePath, isOpenFlow);
       })
-      .then((stop) => { unlisten = stop; })
+      .then((stop) => {
+        if (cancelled) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      })
       .catch(() => {
         // The native dialog remains available if desktop drag events cannot be registered.
       });
 
-    return () => unlisten?.();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, [isOpen, isOpenFlow]);
 
   const trapRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose });
@@ -266,7 +277,7 @@ export function ImportModal({
             <div
               className={`drag-drop-zone ${isDragOver ? 'drag-over' : ''}`}
             >
-              <div className="drop-icon">📄</div>
+              <div className="drop-icon"><Icon name="file" size={28} /></div>
               <p><strong>{isOpenFlow ? 'Choose a PDF and start reading' : 'Choose a PDF to copy into your library'}</strong></p>
               <p className="dimmed">
                 {isOpenFlow
@@ -281,7 +292,7 @@ export function ImportModal({
           ) : (
             <div className="import-details">
               <div className="candidate-card">
-                <span className="file-icon">📄</span>
+                <span className="file-icon"><Icon name="file" size={18} /></span>
                 <div className="file-info">
                   <strong>{candidate.filename}</strong>
                   <span className="dimmed">

@@ -320,6 +320,20 @@ mod tests {
         assert_eq!(dl.kind, "document");
         assert_eq!(dl.id, "doc-sample-1");
         assert_eq!(dl.page, Some(12));
+        assert!(route.error.is_none());
+    }
+
+    #[test]
+    fn test_route_launch_args_reports_missing_pdf_error() {
+        let args = vec![
+            "mereth-reader".to_string(),
+            "/definitely/missing/paper.pdf".to_string(),
+        ];
+        let route = route_launch_args(&args);
+        assert!(route.target_document_path.is_none());
+        assert!(route.focus_existing_window);
+        let err = route.error.expect("expected error for missing PDF path");
+        assert!(err.contains("File does not exist on disk"));
     }
 
     #[test]
