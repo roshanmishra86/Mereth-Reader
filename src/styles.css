@@ -2010,3 +2010,6 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+/* Confirmations can open over a sheet (z-index 100). */
+.modal-backdrop.confirm-backdrop { z-index: 110; }

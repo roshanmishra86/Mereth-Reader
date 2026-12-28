@@ -28,6 +28,8 @@ interface LibraryViewProps {
   onToggleArchive: (docId: string, currentStatus: boolean) => void;
   onUpdateDocument: (doc: DocumentRecord) => void;
   onUpdateCollections: (collections: CollectionItem[]) => void;
+  onRenameCollection: (oldName: string, newName: string) => void;
+  onDeleteCollection: (name: string) => void;
   onRemoveDocument: (docId: string) => void;
   onRestoreDocument: (docId: string) => void;
   onPurgeDocument: (doc: DocumentRecord, keepNotes: boolean) => Promise<void>;
@@ -46,6 +48,8 @@ export function LibraryView({
   onToggleArchive,
   onUpdateDocument,
   onUpdateCollections,
+  onRenameCollection,
+  onDeleteCollection,
   onRemoveDocument,
   onRestoreDocument,
   onPurgeDocument,
@@ -85,6 +89,17 @@ export function LibraryView({
     setFilterCategory('collection');
     setSelectedCollection(colName);
     setSelectedTag(undefined);
+  };
+
+  const handleRenameCollection = (oldName: string, newName: string) => {
+    // The active filter matches by name, so it follows the rename.
+    setSelectedCollection((current) => (current === oldName ? newName : current));
+    onRenameCollection(oldName, newName);
+  };
+
+  const handleDeleteCollection = (name: string) => {
+    if (filterCategory === 'collection' && selectedCollection === name) handleSelectCategory('all');
+    onDeleteCollection(name);
   };
 
   const handleSelectTag = (tagName: string) => {
@@ -408,6 +423,8 @@ export function LibraryView({
           collections={collections}
           onClose={() => setCollectionManagerOpen(false)}
           onUpdateCollections={onUpdateCollections}
+          onRenameCollection={handleRenameCollection}
+          onDeleteCollection={handleDeleteCollection}
         />
       )}
       <RemoveBookDialog

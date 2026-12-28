@@ -71,7 +71,7 @@ import { NotesView } from "./components/NotesView";
 import { NotesWorkspace } from "./components/NotesWorkspace";
 import { JobQueueDrawer } from "./components/JobQueueDrawer";
 import { DuplicateConfirmModal } from "./components/DuplicateConfirmModal";
-import { CollectionItem } from "./utils/libraryUtils";
+import { CollectionItem, removeCollectionFromDocument, renameCollectionInDocument } from "./utils/libraryUtils";
 import { BackgroundJob, JobQueueManager, createBackgroundJob, prioritizePageWindow } from "./utils/jobQueue";
 import { DuplicateConfirmationState, checkDuplicateFingerprint, resolveDuplicateAction, DuplicateResolutionAction } from "./utils/duplicateCheck";
 import {
@@ -1143,9 +1143,16 @@ export function App() {
 
   const handleToggleFavourite = async (docId: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
+    setOperationError(null);
     try {
       await invoke("db_toggle_favourite", { id: docId, isFavourite: newStatus });
-    } catch {}
+    } catch (error) {
+      // Without Tauri (dev preview) there is no database, so the change stays in memory.
+      if (isTauri()) {
+        setOperationError(`Could not ${newStatus ? "favourite" : "unfavourite"} this document: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
 
     setDocuments((prev) =>
       prev.map((d) => (d.id === docId ? { ...d, is_favourite: newStatus } : d))
@@ -1154,9 +1161,16 @@ export function App() {
 
   const handleToggleArchive = async (docId: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
+    setOperationError(null);
     try {
       await invoke("db_toggle_archive", { id: docId, isArchived: newStatus });
-    } catch {}
+    } catch (error) {
+      // Without Tauri (dev preview) there is no database, so the change stays in memory.
+      if (isTauri()) {
+        setOperationError(`Could not ${newStatus ? "archive" : "unarchive"} this document: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
 
     setDocuments((prev) =>
       prev.map((d) => (d.id === docId ? { ...d, is_archived: newStatus } : d))
@@ -1172,6 +1186,21 @@ export function App() {
 
   const handleUpdateCollections = (newCollections: CollectionItem[]) => {
     setCollections(newCollections);
+  };
+
+  // The database has already renamed these; bring the loaded records in line.
+  const handleRenameCollection = (oldName: string, newName: string) => {
+    const rename = (doc: DocumentRecord) => renameCollectionInDocument(doc, oldName, newName);
+    setDocuments((prev) => prev.map(rename));
+    setRemovedDocuments((prev) => prev.map(rename));
+    setActiveDocument((doc) => (doc ? rename(doc) : doc));
+  };
+
+  const handleDeleteCollection = (name: string) => {
+    const remove = (doc: DocumentRecord) => removeCollectionFromDocument(doc, name);
+    setDocuments((prev) => prev.map(remove));
+    setRemovedDocuments((prev) => prev.map(remove));
+    setActiveDocument((doc) => (doc ? remove(doc) : doc));
   };
 
   // Text extraction job management (FR-7.6), keyed off the ACTIVE DOCUMENT so
@@ -1699,6 +1728,8 @@ export function App() {
             onToggleArchive={handleToggleArchive}
             onUpdateDocument={handleUpdateDocument}
             onUpdateCollections={handleUpdateCollections}
+            onRenameCollection={handleRenameCollection}
+            onDeleteCollection={handleDeleteCollection}
             onRemoveDocument={(id) => void handleDeleteRecord(id)}
             onRestoreDocument={(id) => void handleRestoreDocument(id)}
             onPurgeDocument={handlePurgeDocument}
