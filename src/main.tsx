@@ -935,7 +935,7 @@ export function App() {
   // The document that is open or being opened.
   const requestedDocumentIdRef = useRef<string | null>(null);
 
-  const { jump: jumpToSource, focus: sourceFocus, clearFocus: clearSourceFocus, returnState, clearReturn } = useSourceJump({
+  const { jump: jumpToSource, focus: sourceFocus, clearFocus: clearSourceFocus, returnState, clearReturn, revealedId, clearRevealed } = useSourceJump({
     findDocument: (id) => documentsRef.current.find((d) => d.id === id),
     currentDocumentId: () =>
       activeDocumentRef.current?.id === requestedDocumentIdRef.current ? requestedDocumentIdRef.current : null,
@@ -1811,7 +1811,8 @@ export function App() {
                 setReadingOnly={setReadingOnly}
                 setRightOpen={setRightOpen}
                 setRightTab={setRightTab}
-                setSelected={setSelected}
+                setSelected={(id) => { clearRevealed(); setSelected(id); }}
+                detailHiddenId={revealedId}
                 totalPages={activeDocument.page_count}
                 documentPassword={documentPassword}
                 onPasswordRequired={(incorrect) => {
@@ -2034,6 +2035,8 @@ export type ReaderProps = {
   setRightOpen: (value: boolean) => void;
   setRightTab: (value: "annotations" | "note") => void;
   setSelected: (value: string) => void;
+  /** Selected but shown on the page only, with the detail pane closed. */
+  detailHiddenId?: string | null;
   /** Task 3.6 (FR-9.9): embedded PDF annotations present for the open doc. */
   embeddedImportCounts?: { newCount: number; duplicateCount: number; unsupportedCount: number } | null;
   embeddedImportDisabled?: boolean;
@@ -3700,6 +3703,7 @@ function Reader(props: ReaderProps) {
 }
 
 export function RightPane(props: ReaderProps) {
+  const detail = props.activeAnnotation?.id === props.detailHiddenId ? null : props.activeAnnotation;
   const tabs: Array<[typeof props.rightTab, string]> = [["annotations", "Annotations"], ["note", "Note"]];
   const list = props.annotationsList || [];
   const [pendingPurgeId, setPendingPurgeId] = useState<string | null>(null);
@@ -3924,7 +3928,7 @@ export function RightPane(props: ReaderProps) {
   }, [list, props.palette]);
 
   return (
-    <aside className={`right-pane${(props.rightTab === 'annotations' && props.activeAnnotation) || (props.rightTab === 'note' && selectedNote) ? ' detail-open' : ''}`} style={!(props.rightTab === 'annotations' && props.activeAnnotation) && !(props.rightTab === 'note' && selectedNote) && props.rightPaneWidth ? { width: `${props.rightPaneWidth}px` } : undefined}>
+    <aside className={`right-pane${(props.rightTab === 'annotations' && detail) || (props.rightTab === 'note' && selectedNote) ? ' detail-open' : ''}`} style={!(props.rightTab === 'annotations' && detail) && !(props.rightTab === 'note' && selectedNote) && props.rightPaneWidth ? { width: `${props.rightPaneWidth}px` } : undefined}>
       <div className="pane-tabs">
         {tabs.map(([id, label]) => (
           <button
@@ -4118,9 +4122,9 @@ export function RightPane(props: ReaderProps) {
                 <button
                   className="annotation-item-main"
                   onClick={() => {
-                    props.setSelected(props.selected === item.id ? '' : item.id);
+                    props.setSelected(detail?.id === item.id ? '' : item.id);
                     props.setRightTab('annotations');
-                    if (props.selected !== item.id) props.onJumpToAnnotation?.(item);
+                    if (detail?.id !== item.id) props.onJumpToAnnotation?.(item);
                   }}
                   title={item.annotation_type === 'comment' ? item.comment : item.quote || paletteLabelFor(item.color, props.palette)}
                 >
@@ -4135,9 +4139,9 @@ export function RightPane(props: ReaderProps) {
             ))
           )}
 
-          {props.activeAnnotation && (
+          {detail && (
             <><div className="annotation-detail-nav"><button disabled={activeFilteredIndex <= 0} onClick={() => selectFilteredAt(activeFilteredIndex - 1)}>← Previous</button><span>{activeFilteredIndex + 1} / {filteredList.length}</span><button disabled={activeFilteredIndex < 0 || activeFilteredIndex >= filteredList.length - 1} onClick={() => selectFilteredAt(activeFilteredIndex + 1)}>Next →</button><button aria-label="Close annotation detail" onClick={() => props.setSelected('')}>×</button></div><AnnotationEditor
-              annotation={props.activeAnnotation}
+              annotation={detail}
               palette={props.palette}
               onSave={(id, color, comment, tags) => void props.onAnnotationUpdated(id, color, comment, tags)}
               onTrash={(id) => void props.onTrashAnnotation(id)}

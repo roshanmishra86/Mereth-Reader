@@ -31,6 +31,9 @@ export function useSourceJump(deps: SourceJumpDeps) {
   depsRef.current = deps;
   const nonceRef = useRef(0);
   const [focus, setFocus] = useState<SourceFocus | null>(null);
+  // Selected by a jump from another view: the detail pane stays closed, since
+  // it would cover the annotation that was just centred.
+  const [revealedId, setRevealedId] = useState<string | null>(null);
   const [returnState, setReturnState] = useState<{ documentId: string; target: ReturnTarget } | null>(null);
 
   const jump = useCallback((request: SourceJumpRequest) => {
@@ -44,6 +47,7 @@ export function useSourceJump(deps: SourceJumpDeps) {
     if (request.returnTo !== undefined) {
       setReturnState(request.returnTo ? { documentId: doc.id, target: request.returnTo } : null);
     }
+    setRevealedId(request.returnTo !== undefined ? request.annotationId ?? null : null);
     if (request.annotationId) {
       d.setSelected(request.annotationId);
       setFocus({
@@ -61,6 +65,7 @@ export function useSourceJump(deps: SourceJumpDeps) {
 
   const clearFocus = useCallback(() => setFocus(null), []);
   const clearReturn = useCallback(() => setReturnState(null), []);
+  const clearRevealed = useCallback(() => setRevealedId(null), []);
 
-  return { jump, focus, clearFocus, returnState, clearReturn };
+  return { jump, focus, clearFocus, returnState, clearReturn, revealedId, clearRevealed };
 }

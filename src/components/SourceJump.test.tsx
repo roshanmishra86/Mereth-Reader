@@ -88,6 +88,15 @@ describe('following a source link (FR-10.2)', () => {
     expect(document.querySelector('.annotation-item.active')?.textContent).toContain('attention is finite');
   });
 
+  it('leaves the page uncovered until the user opens the annotation', async () => {
+    await followSourceFromNote();
+    await waitFor(() => expect(document.querySelector('.annotation-item.active')).toBeTruthy());
+    expect(document.querySelector('.annotation-detail-nav')).toBeNull();
+    fireEvent.click(document.querySelector('.annotation-item-main')!);
+    expect(document.querySelector('.annotation-detail-nav')).toBeTruthy();
+    expect(document.querySelector('.annotation-item.active')).toBeTruthy();
+  });
+
   it('offers a way back to the note it came from', async () => {
     await followSourceFromNote();
     fireEvent.click(await screen.findByRole('button', { name: 'Back to note' }));
